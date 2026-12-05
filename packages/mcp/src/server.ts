@@ -1,0 +1,94 @@
+#!/usr/bin/env node
+/**
+ * Grimoire — local read-only stdio MCP server.
+ * Two progressive-disclosure tools over kb-bundle.json. No telemetry, no writes.
+ */
+import { z } from 'zod';
+import { McpServer } from '@modelcontextprotocol/server';
+import { serveStdio } from '@modelcontextprotocol/server/stdio';
+import { loadBundle } from './bundle.ts';
+import { kbSearch, kbGetPlaybook, kbMatchSurface } from './tools.ts';
+
+const bundle = loadBundle();
+
+function build(): McpServer {
+  const server = new McpServer(
+    { name: 'grimoire', version: '0.1.0' },
+    { capabilities: { tools: {} } },
+  );
+
+  server.registerTool(
+    'kb_search',
+    {
+      title: 'Search attack playbooks',
+      description:
+        'Lexical search over the offensive-security KB. Returns POINTER ROWS ONLY ' +
+        '(id, title, one_line, surface_match, confidence). Use surface_match to judge ' +
+        'whether a playbook applies to your target, then call kb_get_playbook for detail.',
+      inputSchema: z.object({
+        query: z.string().describe('search terms, e.g. "jwt forge admin" or "blind ssrf oast"'),
+        limit: z.number().int().positive().max(25).optional().describe('max rows (default 5)'),
+      }),
+      annotations: { readOnlyHint: true, openWorldHint: false },
+    },
+    async ({ query, limit }) => ({
+      content: [{ type: 'text', text: JSON.stringify(kbSearch(bundle, query, limit ?? 5), null, 2) }],
+    }),
+  );
+
+  server.registerTool(
+    'kb_get_playbook',
+    {
+      title: 'Get one playbook',
+      description:
+        'Fetch a single playbook by id at a disclosure level (cheapest first): ' +
+        '"preconditions_only" (target + surface signals + variable names — is it applicable, what do I need); ' +
+        '"outline" (step intents + pivots, the attack shape, no payloads); ' +
+        '"payloads_only" (payloads + dataflow only; injection-risk payloads base64-fenced); ' +
+        '"full" (everything).',
+      inputSchema: z.object({
+        id: z.string().describe('playbook id from kb_search, e.g. "blind-ssrf-oast"'),
+        format: z
+          .enum(['preconditions_only', 'outline', 'payloads_only', 'full'])
+          .optional()
+          .describe('disclosure level, cheapest first (default "full")'),
+      }),
+      annotations: { readOnlyHint: true, openWorldHint: false },
+    },
+    async ({ id, format }) => ({
+      content: [
+        { type: 'text', text: JSON.stringify(kbGetPlaybook(bundle, id, format ?? 'full'), null, 2) },
+      ],
+    }),
+  );
+
+  server.registerTool(
+    'kb_match_surface',
+    {
+      title: 'Match observed surface to playbooks',
+      description:
+        'Given OBSERVED surface signals from your target (hierarchical facts or dotted prefixes, ' +
+        'e.g. ["auth.jwt"] for the whole JWT family, or ["auth.jwt.header.kid"] to narrow, or ' +
+        '["web.input.accepts_url","web.request.server_side_fetch_suspected"]), return the playbooks ' +
+        'whose required surface those signals satisfy. Ranked lab_verified-first, then by prefix ' +
+        'specificity. Pointer rows only. Returns an explicit no-match when nothing applies.',
+      inputSchema: z.object({
+        signals: z
+          .array(z.string())
+          .min(1)
+          .describe('observed surface signals or dotted prefixes'),
+        limit: z.number().int().positive().max(25).optional().describe('max rows (default 10)'),
+      }),
+      annotations: { readOnlyHint: true, openWorldHint: false },
+    },
+    async ({ signals, limit }) => ({
+      content: [
+        { type: 'text', text: JSON.stringify(kbMatchSurface(bundle, signals, limit ?? 10), null, 2) },
+      ],
+    }),
+  );
+
+  return server;
+}
+
+serveStdio(() => build());

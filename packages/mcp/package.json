@@ -1,0 +1,25 @@
+{
+  "name": "@grimoire/mcp",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Local read-only stdio MCP server over kb-bundle.json (3 progressive-disclosure tools).",
+  "bin": {
+    "grimoire-mcp": "src/server.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "start": "tsx src/server.ts",
+    "dogfood": "tsx src/dogfood.ts"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/server": "^2.4.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@grimoire/schema": "workspace:*",
+    "@types/node": "^26.6.11",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2"
+  }
+}

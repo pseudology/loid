@@ -1,0 +1,7 @@
+packages:
+  - 'packages/*'
+
+# pnpm 12 blocks dependency build scripts unless allowlisted here.
+# esbuild fetches its platform binary in a postinstall; Vite needs it.
+allowBuilds:
+  esbuild: true

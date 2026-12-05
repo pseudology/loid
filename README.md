@@ -1,0 +1,100 @@
+# Grimoire
+
+Agent-native offensive-security knowledge base — schema-validated YAML attack
+playbooks modeled as an execution graph. *Nuclei Templates for AI pentesting agents.*
+
+> **v1 scope (Weeks 1–2):** local-only. Schema (**v1.0.0**) + playbooks +
+> compile/validate + a local read-only stdio MCP server + a dev pivot-graph
+> viewer. No Workers/REST, no web app shell, no scraper yet. Authorized testing only.
+
+## Layout
+
+```
+packages/schema/        Zod schema (src/index.ts) + compiler (src/compile.ts)
+packages/mcp/           Local read-only stdio MCP server (3 tools) + dogfood harness
+packages/viewer/        Vite + React + @xyflow/react local pivot-graph visualizer
+playbooks/web-appsec/   Source of truth: schema-validated YAML playbooks
+kb-bundle.json          Generated artifact (git-ignored) — compiled from playbooks/
+```
+
+## Quickstart
+
+```bash
+pnpm install        # pnpm 12; esbuild build is allowlisted in pnpm-workspace.yaml
+pnpm typecheck      # tsc --noEmit across all packages
+pnpm validate       # validate every playbook, emit kb-bundle.json (+ viewer copy)
+pnpm viewer         # http://localhost:5173 — pick a playbook, click a node
+pnpm --filter @grimoire/mcp start     # run the stdio MCP server
+pnpm --filter @grimoire/mcp dogfood   # token-size benchmark of tool responses
+```
+
+## MCP server
+
+Three read-only, progressive-disclosure tools over `kb-bundle.json` (zero telemetry,
+zero writes), served over stdio via `@modelcontextprotocol/server@2.x`:
+
+- **`kb_search(query, limit?)`** — lexical search, returns POINTER ROWS ONLY
+  (`id, title, one_line, surface_match, confidence`).
+- **`kb_get_playbook(id, format?)`** — four disclosure tiers, cheapest first:
+  `preconditions_only` (~20% of full: applicability — target + surface + variable names) ·
+  `outline` (~37%: step intents + pivots, the attack shape) ·
+  `payloads_only` (~9%: payloads + dataflow; injection-risk payloads base64-fenced) ·
+  `full`.
+- **`kb_match_surface(signals[], limit?)`** — signal-tree matching. Pass observed
+  surface facts or dotted prefixes (`["auth.jwt"]` → whole JWT family;
+  `["auth.jwt.header.kid"]` → narrows). Ranked lab_verified-first then by prefix
+  specificity; pointer rows only; explicit "no verified technique matches" when empty.
+
+A realistic structured path (search → preconditions → payloads) is ~10% of the tokens
+of dumping all playbooks into context, and stays flat as the corpus grows.
+
+`pnpm validate` is the gate: it fails (non-zero, bundle not written) on any schema
+violation, unknown pivot target, or duplicate id.
+
+## Viewer
+
+Local dev visualizer only. Dropdown selects a playbook; the graph lays steps out by
+pivot depth. Edges: **green = `on_success`**, **red = `on_failure`**, grey =
+`on_completion`. Node left-border color encodes per-step `impact`. Click a node to
+inspect its intent, `consumes`/`captures` dataflow, session, success indicators, and
+payloads.
+
+## Schema (v1.0.0 — locked)
+
+`packages/schema/src/index.ts`. Built from a review of OASIS CACAO and AttackMate.
+Signals are hierarchical **observable surface facts** (`auth.jwt.header.kid`,
+`web.request.server_side_fetch_suspected`), never exploit names — so a prefix like
+`auth.jwt` matches a whole family while a deeper path narrows.
+
+- **From CACAO:** per-step `consumes`/`captures` dataflow, discriminated `target.kind`
+  union (`web|api|cloud_principal|mcp_server|agent`), typed variables with
+  `external`/`constant`, `on_completion` XOR `on_success`/`on_failure`.
+- **From AttackMate:** capture mapping, restricted `condition` strings, sessions.
+- **Ours:** `surface.required_signals` (namespaced, open vocabulary), the
+  `success_indicators` discriminated union with `confidence`, the OAST canary
+  lifecycle (`canary_var` + `correlation_id` + `timeout_ms`), per-step `impact`,
+  `injection_risk` (plaintext in YAML; the future MCP server base64/fences on egress),
+  and 2-tier `verified_against` provenance (`lab_verified` | `authored_unverified`).
+
+### Friction the first 5 playbooks surfaced (→ W2 hardening backlog)
+
+These validate cleanly today but revealed real gaps to resolve before scaling:
+
+1. **No cross-playbook pivots.** `auth-admin-pivot` wants to hand off to `jwt-alg-none`
+   once admin is reached; v1 pivots only target steps *within* one playbook.
+2. **OAST confidence is coarse.** `blind-ssrf-oast` needs "DNS hit but no HTTP → medium"
+   as first-class async state, not two parallel indicators with hand-set confidence.
+3. **Sessions are declarative only.** `session.opens`/`continues` names a session but
+   doesn't model what state it carries.
+4. **`condition` is an unparsed string.** Stored raw; no evaluator or grammar yet.
+5. **Signal taxonomy needs a registry.** Hierarchical signals + `kb_match_surface`
+   work, but as the corpus grows the namespace needs a documented registry so authors
+   don't drift (`auth.jwt.*` vs `jwt.*`).
+
+## Next
+
+Schema is locked at v1.0.0 and all three MCP tools ship. Next up: scale content beyond
+the 5-playbook wedge, resolve cross-playbook pivots (friction #1), publish a signal
+registry, and open the schema as a spec. Hosted outputs (Workers Streamable-HTTP MCP +
+REST, web app shell) remain deferred; `@modelcontextprotocol/server@2.x` already bundles
+a Cloudflare Worker provider for that.
