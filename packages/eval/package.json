@@ -1,0 +1,23 @@
+{
+  "name": "@grimoire/eval",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "3-arm agent eval (bare / HackTricks MCP / Grimoire MCP) against local JWT labs.",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "selftest": "tsx src/selftest.ts",
+    "eval": "tsx src/run.ts"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.17.0",
+    "@modelcontextprotocol/client": "^2.4.0",
+    "@zebbern/hacktricks-mcp": "0.5.8",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2"
+  }
+}

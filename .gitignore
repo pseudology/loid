@@ -28,3 +28,6 @@ coverage/
 .idea/
 .vscode/
 *.swp
+
+# eval run outputs (token logs, transcripts)
+packages/eval/results/
