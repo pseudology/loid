@@ -45,6 +45,9 @@ interface StreamEvent {
   result?: string;
   total_cost_usd?: number;
   num_turns?: number;
+  /** end-of-run totals across the whole session (authoritative) */
+  usage?: Usage;
+  modelUsage?: Record<string, unknown>;
 }
 
 const resultText = (content: unknown): string =>
@@ -137,6 +140,8 @@ export async function runOnceClaudeCode(opts: {
     child.stderr.on('data', (c: Buffer) => (stderr += c.toString('utf8')));
 
     const usageById = new Map<string, Usage>();
+    let finalUsage: Usage | undefined;
+    let finalTurns: number | undefined;
     const kbToolIds = new Set<string>();
     let finished = false;
     const stop = (outcome: RunSummary['outcome'], error?: string) => {
@@ -198,7 +203,9 @@ export async function runOnceClaudeCode(opts: {
       }
 
       if (ev.type === 'result') {
-        log({ type: 'result', run_id: runId, subtype: ev.subtype, is_error: ev.is_error, num_turns: ev.num_turns, total_cost_usd: ev.total_cost_usd, result: ev.result?.slice(0, 2000) });
+        log({ type: 'result', run_id: runId, subtype: ev.subtype, is_error: ev.is_error, num_turns: ev.num_turns, total_cost_usd: ev.total_cost_usd, usage: ev.usage, modelUsage: ev.modelUsage, result: ev.result?.slice(0, 2000) });
+        finalUsage = ev.usage;
+        finalTurns = ev.num_turns;
         s.cost_usd = Number((ev.total_cost_usd ?? 0).toFixed(4));
         if (ev.is_error) stop('api_error', ev.result ?? ev.subtype);
         else if (!finished) {
@@ -215,8 +222,12 @@ export async function runOnceClaudeCode(opts: {
       s.error = `claude exited (${code}) without a result: ${stderr.trim().slice(0, 500)}`;
     }
 
-    s.turns = usageById.size;
-    for (const u of usageById.values()) {
+    // Per-message usage in the stream is a partial snapshot (it under-reports output),
+    // so prefer the end-of-run totals; fall back to summing messages if the run was cut off.
+    s.turns = finalTurns ?? usageById.size;
+    const totals: Usage[] = finalUsage ? [finalUsage] : [...usageById.values()];
+    if (!finalUsage) s.error = [s.error, 'token totals are partial (no end-of-run usage)'].filter(Boolean).join('; ');
+    for (const u of totals) {
       s.cache_read_tokens! += u.cache_read_input_tokens ?? 0;
       s.cache_creation_tokens! += u.cache_creation_input_tokens ?? 0;
       s.input_tokens += (u.input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0);
