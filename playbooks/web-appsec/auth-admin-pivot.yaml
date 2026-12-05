@@ -138,8 +138,7 @@ steps:
     impact: read_only
 
 verified_against:
-  provenance: lab_verified
-  target_lab: "local: express app, sequential account ids, missing object-level authz"
+  provenance: authored_unverified
   date: "2026-12-05"
   source: "https://owasp.org/API-Security/editions/2023/en/0xa1-broken-object-level-authorization/"
 
