@@ -193,6 +193,9 @@ importers:
       '@modelcontextprotocol/client':
         specifier: ^2.4.0
         version: 2.4.0
+      '@modelcontextprotocol/server':
+        specifier: ^2.4.0
+        version: 2.4.0
       '@zebbern/hacktricks-mcp':
         specifier: 0.5.8
         version: 0.5.8

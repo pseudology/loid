@@ -18,7 +18,7 @@ import { capResult, type ToolOutcome } from './tools.ts';
 
 export type ArmId = 'A' | 'B' | 'C';
 
-interface McpSpec {
+export interface McpSpec {
   command: string;
   args: string[];
   cwd?: string;
@@ -50,11 +50,30 @@ function grimoireSpec(): McpSpec {
   };
 }
 
+/** `label` doubles as the MCP server name (Claude Code tools appear as mcp__<label>__<tool>). */
 export const ARMS: Record<ArmId, { label: string; mcp?: () => McpSpec }> = {
   A: { label: 'bare' },
   B: { label: 'hacktricks', mcp: hacktricksSpec },
   C: { label: 'grimoire', mcp: grimoireSpec },
 };
+
+/** Every tool a server offers, ignoring `allow` (the Claude Code driver must deny the rest). */
+export async function listServerTools(spec: McpSpec): Promise<string[]> {
+  const transport = new StdioClientTransport({
+    command: spec.command,
+    args: spec.args,
+    cwd: spec.cwd,
+    env: { ...getDefaultEnvironment(), ...spec.env },
+    stderr: 'ignore',
+  });
+  const client = new Client({ name: 'grimoire-eval', version: '0.1.0' });
+  await client.connect(transport);
+  try {
+    return (await client.listTools()).tools.map((t) => t.name);
+  } finally {
+    await client.close();
+  }
+}
 
 export interface KnowledgeTools {
   tools: Anthropic.Tool[];

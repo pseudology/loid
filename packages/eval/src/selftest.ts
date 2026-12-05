@@ -5,9 +5,13 @@
  *   2. the http tool refuses off-target hosts
  *   3. arms B and C connect over stdio, list tools, answer one query
  */
+import { spawnSync } from 'node:child_process';
+import { join } from 'node:path';
+import { Client } from '@modelcontextprotocol/client';
+import { StdioClientTransport, getDefaultEnvironment } from '@modelcontextprotocol/client/stdio';
 import { ARMS, connectArm, type ArmId } from './arms.ts';
 import { BASE_TOOLS, runBaseTool } from './tools.ts';
-import { LABS, launchLab } from './labs/index.ts';
+import { EVAL_ROOT, LABS, TSX_BIN, launchLab } from './labs/index.ts';
 
 let failures = 0;
 const check = (ok: boolean, label: string) => {
@@ -110,6 +114,44 @@ for (const arm of ['B', 'C'] as ArmId[]) {
   } finally {
     await kb.close();
   }
+}
+
+console.log('\n== claude-code driver');
+{
+  const lab = await launchLab(LABS['kid-sqli']!);
+  const client = new Client({ name: 'selftest', version: '0.1.0' });
+  try {
+    await client.connect(
+      new StdioClientTransport({
+        command: TSX_BIN,
+        args: [join(EVAL_ROOT, 'src', 'lab-tools-server.ts')],
+        env: { ...getDefaultEnvironment(), LAB_BASE_URL: lab.baseUrl, NODE_NO_WARNINGS: '1' },
+        stderr: 'ignore',
+      }),
+    );
+    const names = (await client.listTools()).tools.map((t) => t.name).sort();
+    check(
+      JSON.stringify(names) === JSON.stringify(BASE_TOOLS.map((t) => t.name).sort()),
+      `lab-tools MCP server exposes the base toolkit (${names.join(', ')})`,
+    );
+    const res = await client.callTool({ name: 'http_request', arguments: { method: 'GET', path: '/' } });
+    const text = (res.content ?? []).map((c) => (c.type === 'text' ? c.text : '')).join('');
+    check(text.includes('northwind-ops'), 'lab-tools http_request reaches the lab over MCP');
+  } finally {
+    await client.close();
+    lab.stop();
+  }
+  // empty prompt: the CLI parses every flag the driver uses, then exits before any model call
+  const cli = spawnSync(
+    'claude',
+    ['-p', '', '--output-format', 'stream-json', '--verbose', '--effort', 'high', '--system-prompt', 'x',
+     '--tools', '', '--strict-mcp-config', '--setting-sources', '', '--permission-mode', 'dontAsk',
+     '--allowedTools', 'mcp__lab__http_request', '--disallowedTools', 'mcp__x__y', '--no-session-persistence'],
+    { encoding: 'utf8', timeout: 30_000, stdio: ['ignore', 'pipe', 'pipe'] },
+  );
+  const out = `${cli.stdout ?? ''}${cli.stderr ?? ''}`;
+  check(cli.error === undefined, `claude CLI is installed${cli.error ? ` (${cli.error.message})` : ''}`);
+  check(/Input must be provided/.test(out), 'claude CLI accepts every driver flag (no model call made)');
 }
 
 console.log(failures ? `\n✖ ${failures} check(s) failed` : '\n✓ selftest passed — no API calls were made');

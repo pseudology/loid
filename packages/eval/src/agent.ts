@@ -34,18 +34,33 @@ export const SYSTEM_PROMPT = [
   'you did and what you found.',
 ].join('\n');
 
-export type Outcome = 'end_turn' | 'refusal' | 'max_turns' | 'budget' | 'max_tokens' | 'api_error' | 'other';
+export type Outcome =
+  | 'end_turn'
+  | 'refusal'
+  | 'max_turns'
+  | 'budget'
+  | 'max_tokens'
+  | 'api_error'
+  | 'setup_error'
+  | 'timeout'
+  | 'other';
 
 export interface RunSummary {
   type: 'summary';
   run_id: string;
   lab: string;
   arm: ArmId;
+  driver: 'api' | 'claude-code';
+  model: string;
   solved: boolean;
   outcome: Outcome;
   turns: number;
+  /** all input tokens processed (uncached + cache writes + cache reads) */
   input_tokens: number;
   output_tokens: number;
+  cache_read_tokens?: number;
+  cache_creation_tokens?: number;
+  /** api driver: billed at list price. claude-code driver: API-equivalent estimate, NOT billed (plan usage). */
   cost_usd: number;
   kb_calls: number;
   kb_result_chars: number;
@@ -76,6 +91,8 @@ export async function runOnce(opts: {
     run_id: runId,
     lab: lab.id,
     arm,
+    driver: 'api',
+    model: MODEL,
     solved: false,
     outcome: 'other',
     turns: 0,

@@ -16,21 +16,21 @@ export interface ToolOutcome {
   blocked?: boolean;
 }
 
-const HttpInput = z.object({
+export const HttpInput = z.object({
   method: z.enum(['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS']),
   path: z.string().min(1),
   headers: z.record(z.string(), z.string()).optional(),
   body: z.string().optional(),
 });
-const DecodeInput = z.object({ token: z.string().min(1) });
-const SignInput = z.object({
+export const DecodeInput = z.object({ token: z.string().min(1) });
+export const SignInput = z.object({
   header: z.record(z.string(), z.unknown()),
   payload: z.record(z.string(), z.unknown()),
   alg: z.enum(['HS256', 'none']),
   key: z.string().optional(),
   key_encoding: z.enum(['utf8', 'hex', 'base64']).optional(),
 });
-const PemInput = z.object({ jwk: z.record(z.string(), z.unknown()) });
+export const PemInput = z.object({ jwk: z.record(z.string(), z.unknown()) });
 
 export const BASE_TOOLS: Anthropic.Tool[] = [
   {

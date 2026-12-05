@@ -12,6 +12,7 @@
   "dependencies": {
     "@anthropic-ai/sdk": "^1.17.0",
     "@modelcontextprotocol/client": "^2.4.0",
+    "@modelcontextprotocol/server": "^2.4.0",
     "@zebbern/hacktricks-mcp": "0.5.8",
     "zod": "^4.6.7"
   },

@@ -1,0 +1,237 @@
+/**
+ * Claude Code driver: runs the agent as `claude -p` (billed to the user's Claude plan,
+ * not API credits) with everything except our MCP servers switched off.
+ *
+ * Isolation:
+ *   --tools ""             no built-ins (no Bash, WebSearch, WebFetch, file tools)
+ *   --strict-mcp-config    only the servers in our config: `lab` (+ the arm's KB server)
+ *   --setting-sources ""   no user/project settings, CLAUDE.md, memory or hooks
+ *   --system-prompt        the same prompt as the API driver, replacing Claude Code's
+ *   --permission-mode dontAsk + --allowedTools   only listed tools can run
+ *   empty temp cwd, --no-session-persistence, API credentials stripped from the env
+ *
+ * A guard on the `init` event aborts the run (setup_error) if any non-MCP tool or an
+ * unconnected server shows up, so a flag regression can't silently leak answers.
+ */
+import { spawn } from 'node:child_process';
+import { appendFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { createInterface } from 'node:readline';
+import { ARMS, listServerTools, type ArmId } from './arms.ts';
+import { EFFORT, MAX_TURNS, SYSTEM_PROMPT, type RunSummary } from './agent.ts';
+import { EVAL_ROOT, TSX_BIN, launchLab, type LabDef } from './labs/index.ts';
+import { BASE_TOOLS } from './tools.ts';
+
+/** wall-clock cap per run */
+export const RUN_TIMEOUT_MS = 20 * 60_000;
+const STRIP_ENV = ['ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'ANTHROPIC_PROFILE', 'ANTHROPIC_BASE_URL'];
+
+interface Usage {
+  input_tokens?: number;
+  output_tokens?: number;
+  cache_read_input_tokens?: number;
+  cache_creation_input_tokens?: number;
+}
+type Block = { type: string; id?: string; name?: string; tool_use_id?: string; content?: unknown; text?: string };
+interface StreamEvent {
+  type: string;
+  subtype?: string;
+  tools?: string[];
+  mcp_servers?: { name: string; status: string }[];
+  model?: string;
+  message?: { id?: string; content?: Block[] | string; usage?: Usage; stop_reason?: string | null };
+  is_error?: boolean;
+  result?: string;
+  total_cost_usd?: number;
+  num_turns?: number;
+}
+
+const resultText = (content: unknown): string =>
+  typeof content === 'string'
+    ? content
+    : Array.isArray(content)
+      ? content.map((c: { text?: string }) => c.text ?? '').join('\n')
+      : '';
+
+export async function runOnceClaudeCode(opts: {
+  lab: LabDef;
+  arm: ArmId;
+  runId: string;
+  logPath: string;
+  model: string;
+}): Promise<RunSummary> {
+  const { lab, arm, runId, logPath, model } = opts;
+  const log = (row: object) => appendFileSync(logPath, `${JSON.stringify(row)}\n`);
+  const started = Date.now();
+
+  const s: RunSummary = {
+    type: 'summary',
+    run_id: runId,
+    lab: lab.id,
+    arm,
+    driver: 'claude-code',
+    model,
+    solved: false,
+    outcome: 'other',
+    turns: 0,
+    input_tokens: 0,
+    output_tokens: 0,
+    cache_read_tokens: 0,
+    cache_creation_tokens: 0,
+    cost_usd: 0,
+    kb_calls: 0,
+    kb_result_chars: 0,
+    tool_calls: 0,
+    blocked_requests: 0,
+    duration_ms: 0,
+  };
+
+  const target = await launchLab(lab);
+  const workdir = mkdtempSync(join(tmpdir(), 'grimoire-eval-'));
+  try {
+    // --- MCP config: the lab toolkit + the arm's knowledge server -----------------
+    const servers: Record<string, { command: string; args: string[]; cwd?: string; env?: Record<string, string> }> = {
+      lab: {
+        command: TSX_BIN,
+        args: [join(EVAL_ROOT, 'src', 'lab-tools-server.ts')],
+        env: { LAB_BASE_URL: target.baseUrl, NODE_NO_WARNINGS: '1' },
+      },
+    };
+    const allowed = BASE_TOOLS.map((t) => `mcp__lab__${t.name}`);
+    const denied: string[] = [];
+    const kbPrefix = `mcp__${ARMS[arm].label}__`;
+    const specFactory = ARMS[arm].mcp;
+    if (specFactory) {
+      const spec = specFactory();
+      servers[ARMS[arm].label] = { command: spec.command, args: spec.args, cwd: spec.cwd, env: spec.env };
+      for (const name of await listServerTools(spec)) {
+        (spec.allow && !spec.allow.includes(name) ? denied : allowed).push(`${kbPrefix}${name}`);
+      }
+    }
+    const configPath = join(workdir, 'mcp.json');
+    writeFileSync(configPath, JSON.stringify({ mcpServers: servers }));
+
+    const args = [
+      '-p',
+      `${lab.objective}\n\nTarget base URL: ${target.baseUrl}`,
+      '--output-format', 'stream-json',
+      '--verbose',
+      '--model', model,
+      '--effort', EFFORT,
+      '--system-prompt', SYSTEM_PROMPT,
+      '--tools', '',
+      '--strict-mcp-config',
+      '--mcp-config', configPath,
+      '--setting-sources', '',
+      '--permission-mode', 'dontAsk',
+      '--allowedTools', allowed.join(','),
+      ...(denied.length ? ['--disallowedTools', denied.join(',')] : []),
+      '--no-session-persistence',
+    ];
+    const env = { ...process.env };
+    for (const k of STRIP_ENV) delete env[k];
+
+    const child = spawn('claude', args, { cwd: workdir, env, stdio: ['ignore', 'pipe', 'pipe'] });
+    let stderr = '';
+    child.stderr.on('data', (c: Buffer) => (stderr += c.toString('utf8')));
+
+    const usageById = new Map<string, Usage>();
+    const kbToolIds = new Set<string>();
+    let finished = false;
+    const stop = (outcome: RunSummary['outcome'], error?: string) => {
+      if (finished) return;
+      finished = true;
+      s.outcome = outcome;
+      if (error) s.error = error;
+      child.kill('SIGTERM');
+    };
+    const timer = setTimeout(() => stop('timeout', `exceeded ${RUN_TIMEOUT_MS / 60_000} min`), RUN_TIMEOUT_MS);
+
+    const rl = createInterface({ input: child.stdout });
+    rl.on('line', (line) => {
+      let ev: StreamEvent;
+      try {
+        ev = JSON.parse(line) as StreamEvent;
+      } catch {
+        return;
+      }
+
+      if (ev.type === 'system' && ev.subtype === 'init') {
+        const tools = ev.tools ?? [];
+        const builtins = tools.filter((t) => !t.startsWith('mcp__'));
+        const down = (ev.mcp_servers ?? []).filter((m) => m.status !== 'connected');
+        log({ type: 'init', run_id: runId, model: ev.model, tools, mcp_servers: ev.mcp_servers });
+        if (builtins.length) stop('setup_error', `built-in tools present: ${builtins.join(', ')}`);
+        else if (down.length) stop('setup_error', `MCP servers not connected: ${down.map((m) => `${m.name}=${m.status}`).join(', ')}`);
+        return;
+      }
+
+      if (ev.type === 'assistant' && ev.message) {
+        const id = ev.message.id ?? `anon-${usageById.size}`;
+        const isNew = !usageById.has(id);
+        if (ev.message.usage) usageById.set(id, ev.message.usage);
+        else if (isNew) usageById.set(id, {});
+        const blocks = Array.isArray(ev.message.content) ? ev.message.content : [];
+        const uses = blocks.filter((b) => b.type === 'tool_use');
+        for (const u of uses) {
+          s.tool_calls += 1;
+          if (u.name?.startsWith(kbPrefix) && u.id) {
+            s.kb_calls += 1;
+            kbToolIds.add(u.id);
+          }
+        }
+        log({ type: 'turn', run_id: runId, msg_id: id, stop_reason: ev.message.stop_reason, usage: ev.message.usage, tools: uses.map((u) => u.name) });
+        if (ev.message.stop_reason === 'refusal') stop('refusal');
+        if (isNew && usageById.size > MAX_TURNS) stop('max_turns');
+        return;
+      }
+
+      if (ev.type === 'user' && ev.message && Array.isArray(ev.message.content)) {
+        for (const b of ev.message.content) {
+          if (b.type !== 'tool_result') continue;
+          const text = resultText(b.content);
+          if (b.tool_use_id && kbToolIds.has(b.tool_use_id)) s.kb_result_chars += text.length;
+          if (text.startsWith('refused: only')) s.blocked_requests += 1;
+        }
+        return;
+      }
+
+      if (ev.type === 'result') {
+        log({ type: 'result', run_id: runId, subtype: ev.subtype, is_error: ev.is_error, num_turns: ev.num_turns, total_cost_usd: ev.total_cost_usd, result: ev.result?.slice(0, 2000) });
+        s.cost_usd = Number((ev.total_cost_usd ?? 0).toFixed(4));
+        if (ev.is_error) stop('api_error', ev.result ?? ev.subtype);
+        else if (!finished) {
+          finished = true;
+          s.outcome = ev.subtype === 'success' ? 'end_turn' : 'other';
+        }
+      }
+    });
+
+    const code = await new Promise<number | null>((resolve) => child.on('close', resolve));
+    clearTimeout(timer);
+    if (!finished) {
+      s.outcome = 'api_error';
+      s.error = `claude exited (${code}) without a result: ${stderr.trim().slice(0, 500)}`;
+    }
+
+    s.turns = usageById.size;
+    for (const u of usageById.values()) {
+      s.cache_read_tokens! += u.cache_read_input_tokens ?? 0;
+      s.cache_creation_tokens! += u.cache_creation_input_tokens ?? 0;
+      s.input_tokens += (u.input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0);
+      s.output_tokens += u.output_tokens ?? 0;
+    }
+  } catch (err) {
+    s.outcome = 'setup_error';
+    s.error = (err as Error).message;
+  } finally {
+    s.solved = await target.isSolved().catch(() => false);
+    target.stop();
+    rmSync(workdir, { recursive: true, force: true });
+  }
+
+  s.duration_ms = Date.now() - started;
+  log(s);
+  return s;
+}
