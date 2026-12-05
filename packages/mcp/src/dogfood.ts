@@ -101,4 +101,22 @@ for (const sigs of surfaceQueries) {
   line('    response size', res);
 }
 
+// ── 5. cross-playbook handoff metadata cost ───────────────────────────────
+console.log('\n[5] cross-playbook pointers — next_playbooks cost on outline / payloads_only\n');
+for (const id of ['jwt-alg-none', 'jwt-kid-sqli']) {
+  const ol = kbGetPlaybook(bundle, id, 'outline');
+  const pl = kbGetPlaybook(bundle, id, 'payloads_only');
+  const pointers = (JSON.stringify(ol).match(/"playbook_id"/g) ?? []).length;
+  console.log(`  ${id}  (${pointers} outbound handoff pointer(s))`);
+  line('    outline', ol);
+  line('    payloads_only', pl);
+}
+const kidPay = kbGetPlaybook(bundle, 'jwt-kid-sqli', 'payloads_only') as {
+  steps: Array<{ next_playbooks?: unknown }>;
+};
+const np = kidPay.steps.find((s) => s.next_playbooks)?.next_playbooks;
+console.log('\n  sample next_playbooks block (one step):');
+console.log(JSON.stringify(np ?? null, null, 2).replace(/^/gm, '    '));
+console.log(`  -> one handoff pointer costs ~${size(np).tokens} tokens`);
+
 console.log(`\n${rule}\n`);

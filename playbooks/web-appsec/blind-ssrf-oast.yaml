@@ -1,4 +1,4 @@
-schema_version: "1.0.0"
+schema_version: "1.1.0"
 id: blind-ssrf-oast
 title: "Blind SSRF confirmation via out-of-band (OAST) canary"
 summary: >

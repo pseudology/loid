@@ -48,8 +48,12 @@ export function App() {
   }, [playbook, setNodes, setEdges]);
 
   const onNodeClick = useCallback((_: unknown, node: Node) => {
-    const s = (node.data as { step?: Step }).step;
-    setStep(s ?? null);
+    const data = node.data as { step?: Step; portalTo?: string };
+    if (data.portalTo) {
+      setSelectedId(data.portalTo); // jump through the portal to the target playbook
+      return;
+    }
+    setStep(data.step ?? null);
   }, []);
 
   if (error) {
@@ -83,6 +87,7 @@ export function App() {
           <i className="dot" style={{ background: '#16a34a' }} /> on_success
           <i className="dot" style={{ background: '#ef4444' }} /> on_failure
           <i className="dot" style={{ background: '#6b7280' }} /> on_completion
+          <i className="dot" style={{ background: '#7c3aed' }} /> handoff
         </span>
         <span className="spacer" />
         <span className={`prov ${playbook.verified_against.provenance}`}>

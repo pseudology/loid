@@ -15,7 +15,7 @@ import { z } from 'zod';
  * gaps instead of failing validation prematurely. We tighten in the W2 hardening pass.
  */
 
-export const SCHEMA_VERSION = '1.0.0';
+export const SCHEMA_VERSION = '1.1.0';
 
 // ---------------------------------------------------------------------------
 // Primitives
@@ -148,7 +148,22 @@ export const CaptureSchema = z.object({
 });
 
 /**
- * Control-flow edges to other step ids.
+ * A cross-playbook handoff: on a given outcome, continue in ANOTHER playbook.
+ * Kept as a structured sibling of the local step-id arrays (not union-typed into
+ * them) so local control flow and cross-graph handoffs stay distinct.
+ * `pass_vars` maps a source variable name -> a target variable name; the target
+ * MUST be declared `external: true` in the destination (enforced at compile time).
+ */
+export const HandoffSchema = z.object({
+  on: z.enum(['success', 'failure', 'completion']),
+  target_playbook: slug,
+  condition: z.string().optional(),
+  pass_vars: z.record(z.string(), z.string()).optional(),
+});
+
+/**
+ * Control-flow edges. `on_success`/`on_failure`/`on_completion` target LOCAL step
+ * ids; `handoffs` target other playbooks.
  * CACAO invariant: `on_completion` is mutually exclusive with `on_success`/`on_failure`.
  */
 export const PivotsSchema = z
@@ -156,6 +171,7 @@ export const PivotsSchema = z
     on_success: z.array(slug).optional(),
     on_failure: z.array(slug).optional(),
     on_completion: z.array(slug).optional(),
+    handoffs: z.array(HandoffSchema).optional(),
   })
   .refine((p) => !(p.on_completion && (p.on_success || p.on_failure)), {
     message:
@@ -317,6 +333,7 @@ export const PlaybookSchema = z
 
 export type Playbook = z.infer<typeof PlaybookSchema>;
 export type Step = z.infer<typeof StepSchema>;
+export type Handoff = z.infer<typeof HandoffSchema>;
 export type SuccessIndicator = z.infer<typeof SuccessIndicatorSchema>;
 export type Variable = z.infer<typeof VariableSchema>;
 export type Target = z.infer<typeof TargetSchema>;

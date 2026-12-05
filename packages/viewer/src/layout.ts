@@ -104,6 +104,45 @@ export function toGraph(pb: Playbook): { nodes: Node[]; edges: Edge[] } {
     push(s.id, s.pivots?.on_completion, 'completion');
   }
 
+  // cross-playbook handoffs -> distinct "portal" nodes (click switches playbook)
+  const maxDepth = Math.max(0, ...pb.steps.map((s) => depth.get(s.id) ?? 0));
+  const portalRow = new Map<string, number>();
+  for (const s of pb.steps) {
+    for (const h of s.pivots?.handoffs ?? []) {
+      const pid = `portal:${h.target_playbook}`;
+      if (!portalRow.has(pid)) {
+        portalRow.set(pid, portalRow.size);
+        nodes.push({
+          id: pid,
+          position: { x: (maxDepth + 1) * X_GAP, y: (portalRow.get(pid) ?? 0) * Y_GAP },
+          data: { label: `↗ ${h.target_playbook}`, portalTo: h.target_playbook },
+          style: {
+            background: '#1a1030',
+            color: '#d8b4fe',
+            border: '1px dashed #7c3aed',
+            borderRadius: 8,
+            padding: '8px 12px',
+            fontSize: 12,
+            fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
+            width: 180,
+            cursor: 'pointer',
+          },
+        } satisfies Node);
+      }
+      edges.push({
+        id: `${s.id}-handoff-${h.on}-${pid}`,
+        source: s.id,
+        target: pid,
+        animated: false,
+        style: { stroke: EDGE_COLOR[h.on], strokeWidth: 2, strokeDasharray: '6 4' },
+        markerEnd: { type: MarkerType.ArrowClosed, color: EDGE_COLOR[h.on] },
+        label: `↗ ${h.on}`,
+        labelStyle: { fill: EDGE_COLOR[h.on], fontSize: 10 },
+        labelBgStyle: { fill: '#0a0e14' },
+      });
+    }
+  }
+
   return { nodes, edges };
 }
 

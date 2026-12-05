@@ -1,4 +1,4 @@
-schema_version: "1.0.0"
+schema_version: "1.1.0"
 id: jwt-alg-none
 title: "JWT alg:none signature stripping"
 summary: >
@@ -78,6 +78,17 @@ steps:
     pivots:
       on_success: [confirm]
       on_failure: [done-negative]
+      handoffs:
+        - on: success
+          target_playbook: auth-admin-pivot
+          condition: "forged admin token accepted — operate across accounts as admin"
+          pass_vars:
+            forged_jwt: admin_token
+        - on: failure
+          target_playbook: jwt-kid-sqli
+          condition: "alg:none rejected — server verifies signatures; try kid key-injection"
+          pass_vars:
+            original_jwt: original_jwt
 
   - id: confirm
     intent: Confirm privileged capability (read an admin-only resource).

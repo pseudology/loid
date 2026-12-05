@@ -16,10 +16,18 @@ export interface SuccessIndicator {
   [k: string]: unknown;
 }
 
+export interface Handoff {
+  on: 'success' | 'failure' | 'completion';
+  target_playbook: string;
+  condition?: string;
+  pass_vars?: Record<string, string>;
+}
+
 export interface Pivots {
   on_success?: string[];
   on_failure?: string[];
   on_completion?: string[];
+  handoffs?: Handoff[];
 }
 
 export interface Step {

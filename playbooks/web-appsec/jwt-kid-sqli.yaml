@@ -1,4 +1,4 @@
-schema_version: "1.0.0"
+schema_version: "1.1.0"
 id: jwt-kid-sqli
 title: "JWT kid header injection (SQLi / path traversal to controlled key)"
 summary: >
@@ -24,6 +24,10 @@ variables:
   - name: TARGET_URL
     type: uri
     external: true
+  - name: original_jwt
+    type: token
+    external: true
+    description: Optional inbound token (e.g. handed off from jwt-alg-none) to seed kid inspection.
   - name: kid_value
     type: string
     description: The original kid header value, for shaping the injection.
@@ -92,6 +96,12 @@ steps:
     pivots:
       on_success: [done-positive]
       on_failure: [done-negative]
+      handoffs:
+        - on: success
+          target_playbook: auth-admin-pivot
+          condition: "forged admin token accepted — operate across accounts as admin"
+          pass_vars:
+            forged_jwt: admin_token
 
   - id: done-positive
     intent: Terminal — key coercion succeeded, forged token accepted.

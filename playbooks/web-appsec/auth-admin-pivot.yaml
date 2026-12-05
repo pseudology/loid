@@ -1,4 +1,4 @@
-schema_version: "1.0.0"
+schema_version: "1.1.0"
 id: auth-admin-pivot
 title: "Authenticated IDOR → horizontal/vertical privilege escalation"
 summary: >
@@ -27,6 +27,13 @@ variables:
     type: dictionary
     external: true
     description: Credentials for a normal, low-privilege account (test account).
+  - name: admin_token
+    type: token
+    external: true
+    description: >
+      Optional injected privileged token (e.g. a forged JWT handed off from a JWT
+      playbook). When present, the operator may skip establish-session and attach it
+      directly as the session credential for the escalation/verification steps.
   - name: session_cookie
     type: token
     description: Session established for the low-privilege user.

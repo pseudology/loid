@@ -3,7 +3,7 @@
 Agent-native offensive-security knowledge base — schema-validated YAML attack
 playbooks modeled as an execution graph. *Nuclei Templates for AI pentesting agents.*
 
-> **v1 scope (Weeks 1–2):** local-only. Schema (**v1.0.0**) + playbooks +
+> **v1 scope (Weeks 1–2):** local-only. Schema (**v1.1.0**) + playbooks +
 > compile/validate + a local read-only stdio MCP server + a dev pivot-graph
 > viewer. No Workers/REST, no web app shell, no scraper yet. Authorized testing only.
 
@@ -49,7 +49,9 @@ A realistic structured path (search → preconditions → payloads) is ~10% of t
 of dumping all playbooks into context, and stays flat as the corpus grows.
 
 `pnpm validate` is the gate: it fails (non-zero, bundle not written) on any schema
-violation, unknown pivot target, or duplicate id.
+violation, unknown pivot target, duplicate id, or broken **cross-playbook handoff**
+(unknown `target_playbook`, or a `pass_vars` target that isn't an `external` variable
+of the destination). Cross-playbook handoff cycles are reported as warnings.
 
 ## Viewer
 
@@ -59,7 +61,7 @@ pivot depth. Edges: **green = `on_success`**, **red = `on_failure`**, grey =
 inspect its intent, `consumes`/`captures` dataflow, session, success indicators, and
 payloads.
 
-## Schema (v1.0.0 — locked)
+## Schema (v1.1.0)
 
 `packages/schema/src/index.ts`. Built from a review of OASIS CACAO and AttackMate.
 Signals are hierarchical **observable surface facts** (`auth.jwt.header.kid`,
@@ -75,13 +77,18 @@ Signals are hierarchical **observable surface facts** (`auth.jwt.header.kid`,
   lifecycle (`canary_var` + `correlation_id` + `timeout_ms`), per-step `impact`,
   `injection_risk` (plaintext in YAML; the future MCP server base64/fences on egress),
   and 2-tier `verified_against` provenance (`lab_verified` | `authored_unverified`).
+- **Cross-playbook handoffs (v1.1.0):** `pivots.handoffs` continue a chain in another
+  playbook on success/failure/completion, passing variables into the target's `external`
+  vars (compile-time referential check). Surfaced to agents as terse `next_playbooks`
+  pointers in `outline`/`payloads_only` so they chain without re-searching (~50 tok each).
 
 ### Friction the first 5 playbooks surfaced (→ W2 hardening backlog)
 
 These validate cleanly today but revealed real gaps to resolve before scaling:
 
-1. **No cross-playbook pivots.** `auth-admin-pivot` wants to hand off to `jwt-alg-none`
-   once admin is reached; v1 pivots only target steps *within* one playbook.
+1. ~~**No cross-playbook pivots.**~~ ✅ Resolved in v1.1.0 — `pivots.handoffs` + the
+   cross-file referential check. Two chains wired: `jwt-alg-none ⇄ jwt-kid-sqli`
+   (on_failure fallback) and both JWT playbooks → `auth-admin-pivot` (on_success).
 2. **OAST confidence is coarse.** `blind-ssrf-oast` needs "DNS hit but no HTTP → medium"
    as first-class async state, not two parallel indicators with hand-set confidence.
 3. **Sessions are declarative only.** `session.opens`/`continues` names a session but
@@ -93,8 +100,8 @@ These validate cleanly today but revealed real gaps to resolve before scaling:
 
 ## Next
 
-Schema is locked at v1.0.0 and all three MCP tools ship. Next up: scale content beyond
-the 5-playbook wedge, resolve cross-playbook pivots (friction #1), publish a signal
-registry, and open the schema as a spec. Hosted outputs (Workers Streamable-HTTP MCP +
-REST, web app shell) remain deferred; `@modelcontextprotocol/server@2.x` already bundles
-a Cloudflare Worker provider for that.
+Schema is at v1.1.0; all three MCP tools and cross-playbook handoffs ship. Next up:
+scale content beyond the 5-playbook wedge, publish a signal registry, and open the
+schema as a spec. Hosted outputs (Workers Streamable-HTTP MCP + REST, web app shell)
+remain deferred; `@modelcontextprotocol/server@2.x` already bundles a Cloudflare Worker
+provider for that.

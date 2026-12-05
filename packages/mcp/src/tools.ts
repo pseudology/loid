@@ -206,7 +206,31 @@ function preconditions(pb: Playbook) {
   };
 }
 
-/** The attack SHAPE — step intents + control flow, still no payloads. */
+/** Terse outbound cross-playbook pointers for a step (undefined when none). */
+function nextPlaybooks(step: Step) {
+  const hs = step.pivots?.handoffs;
+  if (!hs?.length) return undefined;
+  return hs.map((h) => ({
+    playbook_id: h.target_playbook,
+    on: h.on,
+    ...(h.condition ? { condition: h.condition } : {}),
+    // just the var names the next playbook receives — not the full source->target map
+    ...(h.pass_vars ? { pass_vars: Object.values(h.pass_vars) } : {}),
+  }));
+}
+
+/** Local control-flow edges only (step-id arrays); handoffs surfaced via next_playbooks. */
+function localPivots(step: Step) {
+  const p = step.pivots;
+  if (!p) return undefined;
+  const lp: Record<string, string[]> = {};
+  if (p.on_success) lp.on_success = p.on_success;
+  if (p.on_failure) lp.on_failure = p.on_failure;
+  if (p.on_completion) lp.on_completion = p.on_completion;
+  return Object.keys(lp).length ? lp : undefined;
+}
+
+/** The attack SHAPE — step intents + control flow + outbound chain pointers, no payloads. */
 function outline(pb: Playbook) {
   return {
     id: pb.id,
@@ -215,7 +239,8 @@ function outline(pb: Playbook) {
       id: s.id,
       intent: s.intent,
       impact: s.impact,
-      pivots: s.pivots,
+      pivots: localPivots(s),
+      next_playbooks: nextPlaybooks(s),
     })),
   };
 }
@@ -231,6 +256,7 @@ function payloadsView(pb: Playbook) {
         consumes: s.consumes,
         captures: s.captures?.map((c) => c.name),
         payloads: disclosePayloads(s),
+        next_playbooks: nextPlaybooks(s),
       })),
   };
 }
