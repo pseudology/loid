@@ -14,6 +14,7 @@ packages/schema/        Zod schema (src/index.ts) + compiler (src/compile.ts)
 packages/mcp/           Local read-only stdio MCP server (3 tools) + dogfood harness
 packages/viewer/        Vite + React + @xyflow/react local pivot-graph visualizer
 playbooks/web-appsec/   Source of truth: schema-validated YAML playbooks
+signals.yaml            Canonical signal registry (every playbook signal must be registered)
 kb-bundle.json          Generated artifact (git-ignored) — compiled from playbooks/
 ```
 
@@ -52,6 +53,22 @@ of dumping all playbooks into context, and stays flat as the corpus grows.
 violation, unknown pivot target, duplicate id, or broken **cross-playbook handoff**
 (unknown `target_playbook`, or a `pass_vars` target that isn't an `external` variable
 of the destination). Cross-playbook handoff cycles are reported as warnings.
+
+### Signal registry (`signals.yaml`)
+
+Every `surface.required_signals` entry must be a registered leaf. Rules: root namespaces
+must be declared under `namespaces:` (new roots need review), a leaf cannot also be a
+namespace, and every leaf carries a description of the observable fact. On failure,
+`pnpm validate` classifies each unregistered signal and only offers a paste-ready
+`signals.yaml` snippet for **genuine new leaves**:
+
+- **typo** → `did you mean 'auth.jwt.header.kid'?`
+- **namespace used as a leaf** → lists the valid leaves under it
+- **undeclared root** → lists declared roots (never auto-registered)
+- **new leaf under a known namespace** → shows siblings for naming consistency, then the snippet
+
+Conventions: `*.header.*` = directly observable header values, `*.verification.*` =
+inferred server-side behavior, `*.present` = the mechanism exists.
 
 ## Viewer
 
@@ -94,9 +111,9 @@ These validate cleanly today but revealed real gaps to resolve before scaling:
 3. **Sessions are declarative only.** `session.opens`/`continues` names a session but
    doesn't model what state it carries.
 4. **`condition` is an unparsed string.** Stored raw; no evaluator or grammar yet.
-5. **Signal taxonomy needs a registry.** Hierarchical signals + `kb_match_surface`
-   work, but as the corpus grows the namespace needs a documented registry so authors
-   don't drift (`auth.jwt.*` vs `jwt.*`).
+5. ~~**Signal taxonomy needs a registry.**~~ ✅ Resolved — `signals.yaml` + validate
+   enforcement. Seeding it caught one real drift (`auth.jwt.kid.*` alongside
+   `auth.jwt.header.kid`), normalized to `auth.jwt.verification.kid_in_key_lookup`.
 
 ## Next
 

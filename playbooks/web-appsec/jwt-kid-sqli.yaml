@@ -18,7 +18,7 @@ surface:
   required_signals:
     - auth.jwt.present
     - auth.jwt.header.kid
-    - auth.jwt.kid.reflected_in_key_lookup
+    - auth.jwt.verification.kid_in_key_lookup
 
 variables:
   - name: TARGET_URL

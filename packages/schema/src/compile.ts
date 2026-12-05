@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { load as loadYaml } from 'js-yaml';
 import { z } from 'zod';
 import { PlaybookSchema, SCHEMA_VERSION, type KbBundle, type Playbook } from './index.ts';
+import { RegistrySchema, checkRegistry, checkPlaybookSignals, type Registry } from './registry.ts';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 // packages/schema/src -> repo root
@@ -18,6 +19,24 @@ const REPO_ROOT = join(HERE, '..', '..', '..');
 const PLAYBOOK_DIR = join(REPO_ROOT, 'playbooks');
 const OUT_ROOT = join(REPO_ROOT, 'kb-bundle.json');
 const OUT_VIEWER = join(REPO_ROOT, 'packages', 'viewer', 'public', 'kb-bundle.json');
+const REGISTRY_PATH = join(REPO_ROOT, 'signals.yaml');
+
+function loadRegistry(): Registry {
+  let raw: unknown;
+  try {
+    raw = loadYaml(readFileSync(REGISTRY_PATH, 'utf8'));
+  } catch (err) {
+    console.error(`✖ signals.yaml: ${(err as Error).message}`);
+    process.exit(1);
+  }
+  const parsed = RegistrySchema.safeParse(raw);
+  if (!parsed.success) {
+    console.error('✖ signals.yaml is malformed');
+    console.error(z.prettifyError(parsed.error).replace(/^/gm, '  '));
+    process.exit(1);
+  }
+  return parsed.data;
+}
 
 function walk(dir: string): string[] {
   const out: string[] = [];
@@ -158,6 +177,43 @@ function main(): void {
     console.error(`\n${errors.length} cross-playbook link error(s) — bundle NOT written.`);
     process.exit(1);
   }
+
+  // canonical signal registry
+  const registry = loadRegistry();
+  const registryErrors = checkRegistry(registry);
+  if (registryErrors.length > 0) {
+    console.error('');
+    for (const e of registryErrors) console.error(`✖ signals.yaml: ${e}`);
+    console.error(`\n${registryErrors.length} registry error(s) — bundle NOT written.`);
+    process.exit(1);
+  }
+
+  const sig = checkPlaybookSignals(registry, playbooks);
+  if (sig.issues.length > 0) {
+    console.error('');
+    for (const i of sig.issues) {
+      console.error(`✖ ${seenIds.get(i.playbook) ?? i.playbook}: signal '${i.signal}' — ${i.message}`);
+    }
+    if (sig.unknown.length > 0) {
+      console.error(
+        `\nLikely NEW observable facts — if correct, register in signals.yaml under \`signals:\`:\n`,
+      );
+      for (const s of sig.unknown) console.error(`  ${s}: "<describe the observable fact>"`);
+    }
+    const fixInPlaybook = sig.issues.filter((i) => i.kind !== 'new_leaf').length;
+    if (fixInPlaybook > 0) {
+      console.error(
+        `\n${fixInPlaybook} use(s) look like authoring mistakes (typo / namespace-as-leaf / undeclared root) — fix in the playbook, do not register.`,
+      );
+    }
+    console.error(
+      `\n${sig.issues.length} unregistered signal use(s) across ${new Set(sig.issues.map((i) => i.playbook)).size} playbook(s) — bundle NOT written.`,
+    );
+    process.exit(1);
+  }
+  console.log(
+    `✓ signals: ${sig.used} in use / ${Object.keys(registry.signals).length} registered (${sig.unused.length} seeded, not yet used)`,
+  );
 
   const bundle: KbBundle = {
     schema_version: SCHEMA_VERSION,

@@ -1,0 +1,93 @@
+# Grimoire canonical signal registry.
+#
+# Signals are hierarchical, OBSERVABLE SURFACE FACTS about a target — never exploit
+# names. `kb_match_surface` prefix-matches on these, so `auth.jwt` returns the whole
+# JWT family while `auth.jwt.header.kid` narrows.
+#
+# Rules (enforced by `pnpm validate`):
+#   1. Every `surface.required_signals` entry in a playbook must be a registered leaf below.
+#   2. Every leaf's ROOT namespace must be declared under `namespaces:` (new roots need review).
+#   3. A leaf cannot also be a namespace (no leaf may be a dotted prefix of another leaf).
+#   4. Every leaf needs a description of the observable fact.
+#
+# Conventions:
+#   *.header.*        values directly observable in a request/response/token header
+#   *.verification.*  inferred server-side verification behavior
+#   *.present         the mechanism/endpoint exists on the target
+#
+# Adding a signal: `pnpm validate` prints a ready-to-paste snippet for any unknown signal.
+
+registry_version: 1
+
+namespaces:
+  # --- roots (adding a new root requires review) ---
+  auth: Authentication mechanisms, tokens, and sessions.
+  access_control: Authorization decisions (object- and function-level).
+  api: API surfaces (REST, GraphQL) and their behavior.
+  web: Generic HTTP request/response/input behavior.
+  cloud: Cloud provider surfaces (metadata services, IAM).
+  ai: AI/LLM and MCP agent surfaces.
+
+  # --- documented sub-namespaces ---
+  auth.jwt: JSON Web Tokens issued or accepted by the target.
+  auth.jwt.header: Values observable in the JWT header.
+  auth.jwt.jwks: Key-distribution endpoints for JWT verification keys.
+  auth.jwt.verification: Inferred server-side JWT verification behavior.
+  auth.oauth: OAuth 2.0 / OIDC flows.
+  auth.session: Session establishment and handling.
+  access_control.object_level: Per-object authorization (BOLA/IDOR surface).
+  access_control.function_level: Per-function/role authorization (BFLA surface).
+  api.graphql: GraphQL endpoints and features.
+  api.object_reference: How the API exposes object identifiers.
+  web.input: How the target accepts user-supplied input.
+  web.request: Server-side request behavior triggered by input.
+  web.response: Observable properties of responses.
+  cloud.metadata: Instance metadata services.
+  cloud.iam: Identity and access management.
+  ai.mcp: Model Context Protocol servers and tools.
+  ai.llm: LLM-backed features.
+
+signals:
+  # ---- auth.jwt ----------------------------------------------------------
+  auth.jwt.present: The target issues or accepts JWTs for authentication.
+  auth.jwt.header.alg_rs256: Tokens are signed with RS256 (asymmetric).
+  auth.jwt.header.alg_hs256: Tokens are signed with HS256 (shared HMAC secret).
+  auth.jwt.header.kid: Tokens carry a `kid` header selecting the verification key.
+  auth.jwt.header.jku: Tokens carry (or the verifier accepts) a `jku` key-URL header.
+  auth.jwt.header.jwk: Tokens carry (or the verifier accepts) an embedded `jwk` header.
+  auth.jwt.jwks.exposed: The verification public keys are publicly retrievable (JWKS / PEM).
+  auth.jwt.verification.alg_from_header: The verifier appears to trust the token's own `alg` header.
+  auth.jwt.verification.kid_in_key_lookup: The `kid` value appears to be interpolated into a key lookup (DB query or file path).
+
+  # ---- auth.session / auth.oauth -----------------------------------------
+  auth.session.established: An authenticated session can be obtained (e.g. a test account).
+  auth.oauth.present: The target uses OAuth 2.0 / OIDC for login or delegation.
+  auth.oauth.pkce_absent: The authorization-code flow does not require PKCE.
+  auth.oauth.state_absent: Authorization requests omit or do not verify the `state` parameter.
+  auth.oauth.redirect_uri_user_controlled: The `redirect_uri` parameter is attacker-influenceable.
+
+  # ---- access_control ----------------------------------------------------
+  access_control.object_level.unverified: Object access is not checked against the requesting user.
+  access_control.function_level.unverified: Privileged functions are reachable without a role check.
+
+  # ---- api ---------------------------------------------------------------
+  api.graphql.endpoint.present: A GraphQL endpoint responds to queries.
+  api.graphql.introspection.enabled: The GraphQL endpoint answers introspection queries.
+  api.graphql.aliasing.allowed: Multiple aliased operations are accepted in one request.
+  api.object_reference.sequential: Object identifiers are sequential or otherwise guessable.
+
+  # ---- web ---------------------------------------------------------------
+  web.input.accepts_url: A parameter accepts a URL or hostname.
+  web.input.reflected: User input is reflected in the response.
+  web.request.server_side_fetch_suspected: Input appears to trigger a server-side fetch.
+  web.response.no_reflection: The response reveals nothing about the processed input (blind).
+  web.response.verbose_error: Errors leak stack traces, queries, or internal paths.
+
+  # ---- cloud -------------------------------------------------------------
+  cloud.metadata.reachable: The instance metadata service is reachable from the target's network position.
+  cloud.iam.role_assumable: A role can be assumed with currently held credentials.
+
+  # ---- ai ----------------------------------------------------------------
+  ai.mcp.server.present: The target exposes or consumes an MCP server.
+  ai.mcp.tool_description.untrusted: Tool descriptions come from a source the user does not control.
+  ai.llm.ingests_untrusted_content: An LLM feature processes attacker-reachable content (web pages, email, files).
