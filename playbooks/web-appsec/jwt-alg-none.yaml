@@ -85,8 +85,8 @@ steps:
           pass_vars:
             forged_jwt: admin_token
         - on: failure
-          target_playbook: jwt-kid-sqli
-          condition: "alg:none rejected — server verifies signatures; try kid key-injection"
+          target_playbook: jwt-alg-confusion
+          condition: "alg:none rejected — try RS256->HS256 algorithm confusion"
           pass_vars:
             original_jwt: original_jwt
 

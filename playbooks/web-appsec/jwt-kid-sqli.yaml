@@ -102,6 +102,11 @@ steps:
           condition: "forged admin token accepted — operate across accounts as admin"
           pass_vars:
             forged_jwt: admin_token
+        - on: failure
+          target_playbook: jwt-jku-injection
+          condition: "kid key-injection failed — try jku/jwk header injection"
+          pass_vars:
+            original_jwt: original_jwt
 
   - id: done-positive
     intent: Terminal — key coercion succeeded, forged token accepted.

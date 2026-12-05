@@ -78,7 +78,7 @@ const path =
   size(kbGetPlaybook(bundle, target, 'preconditions_only')).tokens +
   size(kbGetPlaybook(bundle, target, 'payloads_only')).tokens;
 
-line('naive: all 5 full playbooks in context', dumpAll);
+line(`naive: all ${bundle.count} full playbooks in context`, dumpAll);
 console.log(`  ${'structured: search + preconditions + payloads'.padEnd(44)} ${String(path).padStart(6)} tok`);
 console.log(
   `\n  => structured path is ~${(path / naive * 100).toFixed(0)}% of the naive dump for ONE attack,\n     and stays flat as the corpus grows (the naive dump grows linearly).`,
@@ -115,8 +115,11 @@ const kidPay = kbGetPlaybook(bundle, 'jwt-kid-sqli', 'payloads_only') as {
   steps: Array<{ next_playbooks?: unknown }>;
 };
 const np = kidPay.steps.find((s) => s.next_playbooks)?.next_playbooks;
-console.log('\n  sample next_playbooks block (one step):');
+const npCount = Array.isArray(np) ? np.length : 0;
+console.log(`\n  sample next_playbooks block (one step, ${npCount} pointer(s)):`);
 console.log(JSON.stringify(np ?? null, null, 2).replace(/^/gm, '    '));
-console.log(`  -> one handoff pointer costs ~${size(np).tokens} tokens`);
+console.log(
+  `  -> ${size(np).tokens} tokens for ${npCount} pointer(s) (~${Math.round(size(np).tokens / Math.max(1, npCount))}/pointer)`,
+);
 
 console.log(`\n${rule}\n`);
