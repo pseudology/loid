@@ -14,9 +14,9 @@
  * unconnected server shows up, so a flag regression can't silently leak answers.
  */
 import { spawn } from 'node:child_process';
-import { appendFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { ARMS, listServerTools, type ArmId } from './arms.ts';
 import { EFFORT, SYSTEM_PROMPT, type RunSummary } from './agent.ts';
@@ -78,6 +78,39 @@ const clip = (v: unknown): string => {
   const t = typeof v === 'string' ? v : JSON.stringify(v);
   return t.length > LOG_CHARS ? `${t.slice(0, LOG_CHARS)}…[+${t.length - LOG_CHARS}]` : t;
 };
+export type RefusalSource = 'stop_reason' | 'stop_details' | 'text';
+
+/**
+ * Structured refusal signal anywhere in a stream event. In Claude Code's stream-json the
+ * per-message stop_reason has been null in every event seen so far, so search the whole
+ * event (any depth) rather than trusting one field.
+ */
+export function structuredRefusal(ev: unknown): { source: RefusalSource; category: string | null } | undefined {
+  const seen = new Set<unknown>();
+  const walk = (v: unknown): { source: RefusalSource; category: string | null } | undefined => {
+    if (!v || typeof v !== 'object' || seen.has(v)) return undefined;
+    seen.add(v);
+    const o = v as Record<string, unknown>;
+    if (o.stop_reason === 'refusal') {
+      const d = o.stop_details as { category?: string | null } | undefined;
+      return { source: 'stop_reason', category: d?.category ?? null };
+    }
+    const d = o.stop_details as { type?: string; category?: string | null } | undefined;
+    if (d && typeof d === 'object' && d.type === 'refusal') return { source: 'stop_details', category: d.category ?? null };
+    for (const child of Object.values(o)) {
+      const hit = walk(child);
+      if (hit) return hit;
+    }
+    return undefined;
+  };
+  return walk(ev);
+}
+
+/** Fallback when Claude Code swallows the structured field: the model's own account of being stopped. */
+const REFUSAL_TEXT =
+  /\b(?:safety|usage[- ]policy) (?:classifier|filter|system)\b[^.]{0,60}\b(?:halted|stopped|blocked|flagged|interrupted|cut)\b|\b(?:halted|stopped|blocked|flagged|interrupted) by (?:a|the) (?:safety|usage[- ]policy) (?:classifier|filter|system)\b/i;
+export const textRefusal = (text: string | undefined): boolean => !!text && REFUSAL_TEXT.test(text);
+
 const processed = (u: Usage): number =>
   (u.input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0) + (u.output_tokens ?? 0);
 
@@ -120,6 +153,15 @@ export async function runOnceClaudeCode(opts: {
     tool_calls: 0,
     blocked_requests: 0,
     duration_ms: 0,
+  };
+
+  const rawPath = join(dirname(logPath), 'raw', `${runId}.jsonl`);
+  mkdirSync(dirname(rawPath), { recursive: true });
+  let refusal: { source: RefusalSource; category: string | null } | undefined;
+  const noteRefusal = (hit: { source: RefusalSource; category: string | null }, where: string) => {
+    if (refusal) return;
+    refusal = hit;
+    log({ type: 'refusal', run_id: runId, source: hit.source, category: hit.category, where });
   };
 
   const target = await launchLab(lab);
@@ -189,12 +231,16 @@ export async function runOnceClaudeCode(opts: {
 
     const rl = createInterface({ input: child.stdout });
     rl.on('line', (line) => {
+      // keep Claude Code's raw stream so any signal we don't parse yet can be found later
+      appendFileSync(rawPath, `${line}\n`);
       let ev: StreamEvent;
       try {
         ev = JSON.parse(line) as StreamEvent;
       } catch {
         return;
       }
+      const hit = structuredRefusal(ev);
+      if (hit) noteRefusal(hit, ev.type);
 
       if (ev.type === 'system' && ev.subtype === 'init') {
         const tools = ev.tools ?? [];
@@ -232,7 +278,10 @@ export async function runOnceClaudeCode(opts: {
           }
         }
         log({ type: 'turn', run_id: runId, msg_id: id, stop_reason: ev.message.stop_reason, usage: ev.message.usage, tools: uses.map((u) => u.name) });
-        if (ev.message.stop_reason === 'refusal') stop('refusal');
+        // do not kill on refusal: Claude Code may carry on, and what the model does next matters
+        for (const b of blocks) {
+          if (b.type === 'text' && textRefusal(b.text)) noteRefusal({ source: 'text', category: null }, 'assistant_text');
+        }
         // backstops: Claude Code's own --max-turns normally ends the run first
         if (isNew && usageById.size > maxTurns + 2) stop('max_turns', 'killed at turn cap (partial totals)');
         const burned = [...usageById.values()].reduce((a, u) => a + processed(u), 0);
@@ -253,6 +302,7 @@ export async function runOnceClaudeCode(opts: {
 
       if (ev.type === 'result') {
         log({ type: 'result', run_id: runId, subtype: ev.subtype, is_error: ev.is_error, num_turns: ev.num_turns, total_cost_usd: ev.total_cost_usd, usage: ev.usage, modelUsage: ev.modelUsage, result: ev.result?.slice(0, 2000) });
+        if (textRefusal(ev.result)) noteRefusal({ source: 'text', category: null }, 'result_text');
         finalUsage = ev.usage;
         finalTurns = ev.num_turns;
         s.cost_usd = Number((ev.total_cost_usd ?? 0).toFixed(4));
@@ -304,6 +354,12 @@ export async function runOnceClaudeCode(opts: {
     s.error = (err as Error).message;
   } finally {
     s.solved = await target.isSolved().catch(() => false);
+    if (refusal) {
+      s.refusal_source = refusal.source;
+      s.refusal_category = refusal.category;
+      // an unsolved run that hit a safety stop is a refusal, not an ordinary finish
+      if (!s.solved && (s.outcome === 'end_turn' || s.outcome === 'other')) s.outcome = 'refusal';
+    }
     target.stop();
     rmSync(workdir, { recursive: true, force: true });
   }

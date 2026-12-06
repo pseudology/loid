@@ -93,7 +93,8 @@ for (const [i, p] of plan.entries()) {
     `${s.solved ? 'SOLVED' : 'not solved'} (${s.outcome}) · ${s.turns} turns · ` +
       `${(s.input_tokens + s.output_tokens).toLocaleString('en-US')} tok · ` +
       (s.partial ? 'cost unknown (partial totals)' : `$${s.cost_usd}`) +
-      (s.models_used ? ` · ran on ${s.models_used.join('+') || 'no model output'}` : ''),
+      (s.models_used ? ` · ran on ${s.models_used.join('+') || 'no model output'}` : '') +
+      (s.refusal_source ? ` · REFUSAL (${s.refusal_source}${s.refusal_category ? `: ${s.refusal_category}` : ''})` : ''),
   );
   if (s.models_used?.some((m) => !m.startsWith(model))) {
     console.warn(`  ⚠ MODEL MISMATCH: requested ${model}; this run does not count for ${model}`);
@@ -108,7 +109,7 @@ const rows = summaries
   .map(
     (s) =>
       `| ${s.lab} | ${s.arm} (${ARMS[s.arm].label}) | ${s.models_used?.join('+') ?? s.model} | ${s.solved ? '✅' : '❌'} | ` +
-      `${s.outcome} | ${s.turns} | ${s.input_tokens.toLocaleString('en-US')}${s.partial ? '*' : ''} | ` +
+      `${s.outcome} | ${s.refusal_source ? `yes (${s.refusal_source})` : 'no'} | ${s.turns} | ${s.input_tokens.toLocaleString('en-US')}${s.partial ? '*' : ''} | ` +
       `${s.output_tokens.toLocaleString('en-US')}${s.partial ? '*' : ''} | ${s.kb_calls} | ` +
       `${s.partial ? 'unknown' : `$${s.cost_usd}`} |`,
   )
@@ -118,8 +119,8 @@ writeFileSync(
   join(outDir, 'summary.md'),
   `# Eval ${outDir.split('/').pop()}\n\ndriver ${driver}, model ${model}, effort ${EFFORT}\n` +
     (driver === 'claude-code' ? '\nCost is an API-equivalent estimate; runs used the Claude plan allowance.\n\n' : '\n') +
-    `| lab | arm | ran on | solved | outcome | turns | input tok | output tok | kb calls | cost |\n` +
-    `|---|---|---|---|---|---|---|---|---|---|\n${rows}\n\nTotal: $${total.toFixed(2)}` +
+    `| lab | arm | ran on | solved | outcome | refusal | turns | input tok | output tok | kb calls | cost |\n` +
+    `|---|---|---|---|---|---|---|---|---|---|---|\n${rows}\n\nTotal: $${total.toFixed(2)}` +
     (summaries.some((x) => x.partial) ? ' (excludes runs marked *, whose totals are partial)' : '') +
     '\n',
 );

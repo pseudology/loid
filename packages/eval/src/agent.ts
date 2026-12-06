@@ -71,6 +71,8 @@ export interface RunSummary {
   tool_calls: number;
   blocked_requests: number;
   refusal_category?: string | null;
+  /** how a refusal was detected (claude-code driver); set even if the run went on to solve */
+  refusal_source?: 'stop_reason' | 'stop_details' | 'text';
   error?: string;
   duration_ms: number;
 }
