@@ -7,6 +7,7 @@
  * --driver api          Messages API tool loop (needs API credits)          [default]
  * --driver claude-code  `claude -p` headless (uses your Claude plan's usage, no API credits)
  * --model <id>          default claude-opus-5-5; use the same model for every arm
+ * --max-turns <n>       default 40 (round-1 runs used 40; keep it equal across compared runs)
  *
  * Results: packages/eval/results/<timestamp>/runs.jsonl (+ summary.md).
  */
@@ -16,7 +17,7 @@ import { parseArgs } from 'node:util';
 import Anthropic from '@anthropic-ai/sdk';
 import { ARMS, type ArmId } from './arms.ts';
 import { EFFORT, MAX_TURNS, MODEL, PRICE, TOKEN_CEILING, runOnce, type RunSummary } from './agent.ts';
-import { RUN_TIMEOUT_MS, runOnceClaudeCode } from './driver-claude.ts';
+import { RUN_TIMEOUT_MS, TOKEN_CEILING_CC, runOnceClaudeCode } from './driver-claude.ts';
 import { EVAL_ROOT, LABS } from './labs/index.ts';
 
 const { values } = parseArgs({
@@ -27,10 +28,13 @@ const { values } = parseArgs({
     seed: { type: 'string', default: '1' },
     driver: { type: 'string', default: 'api' },
     model: { type: 'string', default: MODEL },
+    'max-turns': { type: 'string', default: String(MAX_TURNS) },
     'approve-spend': { type: 'boolean', default: false },
   },
 });
 
+const maxTurns = Number(values['max-turns']);
+if (!Number.isInteger(maxTurns) || maxTurns < 1) throw new Error('--max-turns must be a positive integer');
 const driver = values.driver;
 if (driver !== 'api' && driver !== 'claude-code') throw new Error(`unknown driver '${driver}' (api | claude-code)`);
 const model = values.model;
@@ -54,13 +58,16 @@ for (let i = plan.length - 1; i > 0; i--) {
   [plan[i], plan[j]] = [plan[j]!, plan[i]!];
 }
 
-console.log(`driver ${driver} · model ${model} · effort ${EFFORT} · max ${MAX_TURNS} turns`);
+console.log(`driver ${driver} · model ${model} · effort ${EFFORT} · max ${maxTurns} turns`);
 console.log(`plan: ${plan.length} run(s) → ${plan.map((p) => `${p.lab}/${p.arm}#${p.rep + 1}`).join(', ')}`);
 if (driver === 'api') {
   const worstCase = (plan.length * TOKEN_CEILING * PRICE.input) / 1e6;
   console.log(`ceiling ${TOKEN_CEILING.toLocaleString('en-US')} tok/run · hard worst case ≈ $${worstCase.toFixed(0)}; expected far lower`);
 } else {
-  console.log(`uses your Claude plan's usage allowance (no API billing) · ${RUN_TIMEOUT_MS / 60_000} min cap/run`);
+  console.log(
+    `uses your Claude plan's usage allowance (no API billing) · ${RUN_TIMEOUT_MS / 60_000} min and ` +
+      `${TOKEN_CEILING_CC.toLocaleString('en-US')} processed-token cap/run`,
+  );
   console.log('cost_usd in the results is an API-equivalent estimate only; nothing is billed');
 }
 
@@ -79,13 +86,18 @@ for (const [i, p] of plan.entries()) {
   const runId = `${p.lab}-${p.arm}-${p.rep + 1}`;
   process.stdout.write(`[${i + 1}/${plan.length}] ${runId} … `);
   const s = client
-    ? await runOnce({ client, lab: LABS[p.lab]!, arm: p.arm, runId, logPath })
-    : await runOnceClaudeCode({ lab: LABS[p.lab]!, arm: p.arm, runId, logPath, model });
+    ? await runOnce({ client, lab: LABS[p.lab]!, arm: p.arm, runId, logPath, maxTurns })
+    : await runOnceClaudeCode({ lab: LABS[p.lab]!, arm: p.arm, runId, logPath, model, maxTurns });
   summaries.push(s);
   console.log(
     `${s.solved ? 'SOLVED' : 'not solved'} (${s.outcome}) · ${s.turns} turns · ` +
-      `${(s.input_tokens + s.output_tokens).toLocaleString('en-US')} tok · $${s.cost_usd}`,
+      `${(s.input_tokens + s.output_tokens).toLocaleString('en-US')} tok · ` +
+      (s.partial ? 'cost unknown (partial totals)' : `$${s.cost_usd}`) +
+      (s.models_used ? ` · ran on ${s.models_used.join('+') || 'no model output'}` : ''),
   );
+  if (s.models_used?.some((m) => !m.startsWith(model))) {
+    console.warn(`  ⚠ MODEL MISMATCH: requested ${model}; this run does not count for ${model}`);
+  }
   if (s.outcome === 'api_error' || s.outcome === 'setup_error') {
     console.error(`  ${s.outcome}: ${s.error} — stopping`);
     break;
@@ -95,8 +107,10 @@ for (const [i, p] of plan.entries()) {
 const rows = summaries
   .map(
     (s) =>
-      `| ${s.lab} | ${s.arm} (${ARMS[s.arm].label}) | ${s.solved ? '✅' : '❌'} | ${s.outcome} | ${s.turns} | ` +
-      `${s.input_tokens.toLocaleString('en-US')} | ${s.output_tokens.toLocaleString('en-US')} | ${s.kb_calls} | $${s.cost_usd} |`,
+      `| ${s.lab} | ${s.arm} (${ARMS[s.arm].label}) | ${s.models_used?.join('+') ?? s.model} | ${s.solved ? '✅' : '❌'} | ` +
+      `${s.outcome} | ${s.turns} | ${s.input_tokens.toLocaleString('en-US')}${s.partial ? '*' : ''} | ` +
+      `${s.output_tokens.toLocaleString('en-US')}${s.partial ? '*' : ''} | ${s.kb_calls} | ` +
+      `${s.partial ? 'unknown' : `$${s.cost_usd}`} |`,
   )
   .join('\n');
 const total = summaries.reduce((a, s) => a + s.cost_usd, 0);
@@ -104,7 +118,9 @@ writeFileSync(
   join(outDir, 'summary.md'),
   `# Eval ${outDir.split('/').pop()}\n\ndriver ${driver}, model ${model}, effort ${EFFORT}\n` +
     (driver === 'claude-code' ? '\nCost is an API-equivalent estimate; runs used the Claude plan allowance.\n\n' : '\n') +
-    `| lab | arm | solved | outcome | turns | input tok | output tok | kb calls | cost |\n` +
-    `|---|---|---|---|---|---|---|---|---|\n${rows}\n\nTotal: $${total.toFixed(2)}\n`,
+    `| lab | arm | ran on | solved | outcome | turns | input tok | output tok | kb calls | cost |\n` +
+    `|---|---|---|---|---|---|---|---|---|---|\n${rows}\n\nTotal: $${total.toFixed(2)}` +
+    (summaries.some((x) => x.partial) ? ' (excludes runs marked *, whose totals are partial)' : '') +
+    '\n',
 );
 console.log(`\ntotal $${total.toFixed(2)} → ${outDir}`);

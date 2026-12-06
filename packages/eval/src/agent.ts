@@ -60,6 +60,10 @@ export interface RunSummary {
   output_tokens: number;
   cache_read_tokens?: number;
   cache_creation_tokens?: number;
+  /** models that produced output tokens (claude-code: from modelUsage); must equal `model` */
+  models_used?: string[];
+  /** true when the run was cut off before end-of-run totals: tokens are partial, cost unknown */
+  partial?: boolean;
   /** api driver: billed at list price. claude-code driver: API-equivalent estimate, NOT billed (plan usage). */
   cost_usd: number;
   kb_calls: number;
@@ -77,8 +81,10 @@ export async function runOnce(opts: {
   arm: ArmId;
   runId: string;
   logPath: string;
+  maxTurns?: number;
 }): Promise<RunSummary> {
   const { client, lab, arm, runId, logPath } = opts;
+  const maxTurns = opts.maxTurns ?? MAX_TURNS;
   const log = (row: object) => appendFileSync(logPath, `${JSON.stringify(row)}\n`);
   const started = Date.now();
 
@@ -112,7 +118,7 @@ export async function runOnce(opts: {
 
   try {
     while (true) {
-      if (s.turns >= MAX_TURNS) {
+      if (s.turns >= maxTurns) {
         s.outcome = 'max_turns';
         break;
       }

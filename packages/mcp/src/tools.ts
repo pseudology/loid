@@ -14,6 +14,8 @@ export interface PointerRow {
   one_line: string;
   surface_match: string[];
   confidence: Confidence;
+  /** lab_verified | authored_unverified — so an agent can weigh the row without a second call */
+  provenance: Playbook['verified_against']['provenance'];
 }
 
 const STOP = new Set([
@@ -86,6 +88,7 @@ export function kbSearch(bundle: KbBundle, query: string, limit = 5): SearchResu
       one_line: oneLine(pb.summary),
       surface_match: pb.surface?.required_signals ?? [],
       confidence: tier(score, max),
+      provenance: pb.verified_against.provenance,
     })),
   };
 }
@@ -152,7 +155,7 @@ export function kbMatchSurface(bundle: KbBundle, signals: string[], limit = 10):
     .slice(0, limit);
 
   if (scored.length === 0) {
-    return { matched: 0, message: 'no verified technique matches the provided surface signals', rows: [] };
+    return { matched: 0, message: 'no matching technique for the provided surface signals', rows: [] };
   }
 
   return {
@@ -163,6 +166,7 @@ export function kbMatchSurface(bundle: KbBundle, signals: string[], limit = 10):
       one_line: oneLine(s.pb.summary),
       surface_match: s.matchedReq,
       confidence: s.coverage >= 0.66 ? 'high' : s.coverage >= 0.33 ? 'medium' : 'low',
+      provenance: s.pb.verified_against.provenance,
     })),
   };
 }

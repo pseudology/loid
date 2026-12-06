@@ -19,12 +19,20 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { ARMS, listServerTools, type ArmId } from './arms.ts';
-import { EFFORT, MAX_TURNS, SYSTEM_PROMPT, type RunSummary } from './agent.ts';
+import { EFFORT, SYSTEM_PROMPT, type RunSummary } from './agent.ts';
 import { EVAL_ROOT, TSX_BIN, launchLab, type LabDef } from './labs/index.ts';
 import { BASE_TOOLS } from './tools.ts';
 
 /** wall-clock cap per run */
 export const RUN_TIMEOUT_MS = 20 * 60_000;
+/**
+ * Processed-token ceiling per run (input incl. cache reads + output, summed per message).
+ * Stops runaway runs without truncating legitimate long solves: every round-1 solve used
+ * <= 229k, while a stuck Sonnet run burned 1.39M.
+ */
+export const TOKEN_CEILING_CC = 600_000;
+/** stored size of each logged tool input/result */
+const LOG_CHARS = 2_000;
 const STRIP_ENV = ['ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'ANTHROPIC_PROFILE', 'ANTHROPIC_BASE_URL'];
 
 interface Usage {
@@ -33,22 +41,45 @@ interface Usage {
   cache_read_input_tokens?: number;
   cache_creation_input_tokens?: number;
 }
-type Block = { type: string; id?: string; name?: string; tool_use_id?: string; content?: unknown; text?: string };
+type Block = {
+  type: string;
+  id?: string;
+  name?: string;
+  input?: unknown;
+  tool_use_id?: string;
+  content?: unknown;
+  text?: string;
+  is_error?: boolean;
+};
+interface ModelUsage {
+  inputTokens?: number;
+  outputTokens?: number;
+  cacheReadInputTokens?: number;
+  cacheCreationInputTokens?: number;
+  costUSD?: number;
+}
 interface StreamEvent {
   type: string;
   subtype?: string;
   tools?: string[];
   mcp_servers?: { name: string; status: string }[];
   model?: string;
-  message?: { id?: string; content?: Block[] | string; usage?: Usage; stop_reason?: string | null };
+  message?: { id?: string; model?: string; content?: Block[] | string; usage?: Usage; stop_reason?: string | null };
   is_error?: boolean;
   result?: string;
   total_cost_usd?: number;
   num_turns?: number;
   /** end-of-run totals across the whole session (authoritative) */
   usage?: Usage;
-  modelUsage?: Record<string, unknown>;
+  modelUsage?: Record<string, ModelUsage>;
 }
+
+const clip = (v: unknown): string => {
+  const t = typeof v === 'string' ? v : JSON.stringify(v);
+  return t.length > LOG_CHARS ? `${t.slice(0, LOG_CHARS)}…[+${t.length - LOG_CHARS}]` : t;
+};
+const processed = (u: Usage): number =>
+  (u.input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0) + (u.output_tokens ?? 0);
 
 const resultText = (content: unknown): string =>
   typeof content === 'string'
@@ -63,8 +94,9 @@ export async function runOnceClaudeCode(opts: {
   runId: string;
   logPath: string;
   model: string;
+  maxTurns: number;
 }): Promise<RunSummary> {
-  const { lab, arm, runId, logPath, model } = opts;
+  const { lab, arm, runId, logPath, model, maxTurns } = opts;
   const log = (row: object) => appendFileSync(logPath, `${JSON.stringify(row)}\n`);
   const started = Date.now();
 
@@ -131,6 +163,8 @@ export async function runOnceClaudeCode(opts: {
       '--allowedTools', allowed.join(','),
       ...(denied.length ? ['--disallowedTools', denied.join(',')] : []),
       '--no-session-persistence',
+      // hidden flag: lets Claude Code end cleanly (and still report totals) at the cap
+      '--max-turns', String(maxTurns),
     ];
     const env = { ...process.env };
     for (const k of STRIP_ENV) delete env[k];
@@ -176,6 +210,13 @@ export async function runOnceClaudeCode(opts: {
       }
 
       if (ev.type === 'assistant' && ev.message) {
+        // the model that ACTUALLY answered: Claude Code can start on the requested model
+        // and hand the work to another one (seen: claude-opus-5-5 -> claude-opus-4-8)
+        if (ev.message.model && !ev.message.model.startsWith(model)) {
+          log({ type: 'model_mismatch', run_id: runId, requested: model, answered: ev.message.model });
+          stop('setup_error', `requested ${model} but ${ev.message.model} answered`);
+          return;
+        }
         const id = ev.message.id ?? `anon-${usageById.size}`;
         const isNew = !usageById.has(id);
         if (ev.message.usage) usageById.set(id, ev.message.usage);
@@ -183,6 +224,7 @@ export async function runOnceClaudeCode(opts: {
         const blocks = Array.isArray(ev.message.content) ? ev.message.content : [];
         const uses = blocks.filter((b) => b.type === 'tool_use');
         for (const u of uses) {
+          log({ type: 'tool_call', run_id: runId, msg_id: id, tool_use_id: u.id, name: u.name, input: clip(u.input) });
           s.tool_calls += 1;
           if (u.name?.startsWith(kbPrefix) && u.id) {
             s.kb_calls += 1;
@@ -191,7 +233,10 @@ export async function runOnceClaudeCode(opts: {
         }
         log({ type: 'turn', run_id: runId, msg_id: id, stop_reason: ev.message.stop_reason, usage: ev.message.usage, tools: uses.map((u) => u.name) });
         if (ev.message.stop_reason === 'refusal') stop('refusal');
-        if (isNew && usageById.size > MAX_TURNS) stop('max_turns');
+        // backstops: Claude Code's own --max-turns normally ends the run first
+        if (isNew && usageById.size > maxTurns + 2) stop('max_turns', 'killed at turn cap (partial totals)');
+        const burned = [...usageById.values()].reduce((a, u) => a + processed(u), 0);
+        if (burned > TOKEN_CEILING_CC) stop('budget', `exceeded ${TOKEN_CEILING_CC.toLocaleString('en-US')} processed tokens`);
         return;
       }
 
@@ -199,6 +244,7 @@ export async function runOnceClaudeCode(opts: {
         for (const b of ev.message.content) {
           if (b.type !== 'tool_result') continue;
           const text = resultText(b.content);
+          log({ type: 'tool_result', run_id: runId, tool_use_id: b.tool_use_id, is_error: b.is_error === true, result: clip(text) });
           if (b.tool_use_id && kbToolIds.has(b.tool_use_id)) s.kb_result_chars += text.length;
           if (text.startsWith('refused: only')) s.blocked_requests += 1;
         }
@@ -210,7 +256,21 @@ export async function runOnceClaudeCode(opts: {
         finalUsage = ev.usage;
         finalTurns = ev.num_turns;
         s.cost_usd = Number((ev.total_cost_usd ?? 0).toFixed(4));
-        if (ev.is_error) stop('api_error', ev.result ?? ev.subtype);
+        // which models actually produced output (the init event only names the starting model)
+        s.models_used = Object.entries(ev.modelUsage ?? {})
+          .filter(([, u]) => (u.outputTokens ?? 0) > 0)
+          .map(([m]) => m);
+        if (s.models_used.some((m) => !m.startsWith(model))) {
+          s.error = [s.error, `model mismatch: requested ${model}, output from ${s.models_used.join(', ')}`]
+            .filter(Boolean)
+            .join('; ');
+        }
+        if (ev.subtype === 'error_max_turns') {
+          if (!finished) {
+            finished = true;
+            s.outcome = 'max_turns';
+          }
+        } else if (ev.is_error) stop('api_error', ev.result ?? ev.subtype);
         else if (!finished) {
           finished = true;
           s.outcome = ev.subtype === 'success' ? 'end_turn' : 'other';
@@ -229,7 +289,10 @@ export async function runOnceClaudeCode(opts: {
     // so prefer the end-of-run totals; fall back to summing messages if the run was cut off.
     s.turns = finalTurns ?? usageById.size;
     const totals: Usage[] = finalUsage ? [finalUsage] : [...usageById.values()];
-    if (!finalUsage) s.error = [s.error, 'token totals are partial (no end-of-run usage)'].filter(Boolean).join('; ');
+    if (!finalUsage) {
+      s.partial = true;
+      s.error = [s.error, 'token totals are partial and cost unknown (no end-of-run usage)'].filter(Boolean).join('; ');
+    }
     for (const u of totals) {
       s.cache_read_tokens! += u.cache_read_input_tokens ?? 0;
       s.cache_creation_tokens! += u.cache_creation_input_tokens ?? 0;

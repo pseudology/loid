@@ -44,7 +44,8 @@ zero writes), served over stdio via `@modelcontextprotocol/server@2.x`:
 - **`kb_match_surface(signals[], limit?)`** — signal-tree matching. Pass observed
   surface facts or dotted prefixes (`["auth.jwt"]` → whole JWT family;
   `["auth.jwt.header.kid"]` → narrows). Ranked lab_verified-first then by prefix
-  specificity; pointer rows only; explicit "no verified technique matches" when empty.
+  specificity; pointer rows only (each with its `provenance`); explicit "no matching
+  technique" when empty.
 
 A realistic structured path (search → preconditions → payloads) is ~10% of the tokens
 of dumping all playbooks into context, and stays flat as the corpus grows.

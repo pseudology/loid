@@ -7,14 +7,24 @@ Three arms, identical except for the knowledge tools (see `src/arms.ts`):
 Solved = the lab's hidden oracle confirms the objective. Raw logs:
 `results/<timestamp>/runs.jsonl` (git-ignored).
 
+> **Correction (model audit, 2026-12-06):** round 1 was *requested* as `claude-opus-5-5`,
+> but Claude Code's per-model usage shows every round-1 run was answered by
+> **`claude-opus-4-8`**. Opus 5.5 produced zero output tokens in each run before the work
+> moved to Opus 4.8. The cause (a decline-and-fallback, or plan routing) is unverified.
+> All arms ran on the same model, so the round-1 comparisons stand, but they are
+> **Opus 4.8** results. The harness now aborts a run when the answering model differs
+> from the requested one.
+
 **Status: early signal, not a benchmark.** n = 1 per arm per lab (n = 2 for C on
 kid-sqli), two labs, both written by us. Treat differences under ~20% as noise (see below).
 
-## Round 1: claude-opus-5-5, effort high, Claude Code driver (2026-12-06)
+## Round 1: claude-opus-4-8 (requested opus-5-5), effort high, Claude Code driver (2026-12-06)
 
 Tokens = all input processed (uncached + cache writes + cache reads) + output, from
 Claude Code's end-of-run totals. Cost is an API-equivalent estimate; runs used a Claude
-plan allowance and nothing was billed. Commit: `2788481`.
+plan allowance and nothing was billed. Commit: `2788481`. Answering model, verified from
+`modelUsage`: `claude-opus-4-8` for every run except the pilot, which predates that
+logging (presumably the same).
 
 ### kid-sqli: `kid` header interpolated into a SQL key lookup
 
@@ -58,6 +68,36 @@ without solving. It is excluded, but it shows how wide single-run variance can b
 - The lab is too easy to separate the arms: algorithm confusion is well known to the model,
   and the lab exposes a JWKS while the base toolkit offers `jwk_to_pem`.
 
+## Round 2: claude-sonnet-5-5, effort high, Claude Code driver (2026-12-06)
+
+Question: does Grimoire let a cheaper model punch above its weight? Answering model,
+verified: `claude-sonnet-5-5` (no fallback). Commit: `adb0e66`/`7b68a90`.
+
+### kid-sqli (arms A and C)
+
+| Arm | Solved | Outcome | Turns | Tool calls | Time | Tokens | Cost (API-eq.) | KB calls |
+|---|---|---|---|---|---|---|---|---|
+| A bare | ❌ | gave up | 18 | 17 | 39 s | 53,159 | $0.08 | – |
+| C Grimoire | ❌ | hit 40-turn cap | 41 | 142 | 486 s | ~1.39M² | unknown² | 8 |
+
+- **Neither arm solved it.** Bare Sonnet tried `alg:none` and three guessed secrets, then
+  stopped. Its own summary names `kid` handling as an untried avenue.
+- Grimoire Sonnet found the `kid` playbook early (`kb_search` → `kb_get_playbook`) and
+  worked the right technique for the rest of the run: 8 KB calls and 142 tool calls in
+  total, without landing the exploit.
+- Hypothesis, **unverified** because tool inputs were not logged yet: the playbook's
+  unquoted payload (`0 UNION SELECT …`) does not fit this lab's quoted `kid = '…'`. Opus
+  4.8 added the closing quote itself; Sonnet apparently did not. The harness now logs
+  every tool input and result, so the next run will show it.
+- **Cost of a near-miss:** a model that knows the right technique but cannot execute it
+  burns far more than one that gives up (~1.39M vs 53k tokens). That motivated a
+  processed-token ceiling (600k) per run.
+
+² Killed at the cap before Claude Code wrote its end-of-run totals. Input processed is
+summed per message (roughly right); output (352) is under-counted, and the cost was not
+recorded. The harness now passes Claude Code's own `--max-turns`, so capped runs end
+cleanly with totals.
+
 ## Reading so far
 
 Grimoire helps when the model does **not** already know the move (kid-sqli: about half the
@@ -71,9 +111,15 @@ tokens, near the noise). Implications:
 - **Eval:** add a harder lab (e.g. `jku` with an attacker-hosted key, or a chained
   attack), and run repeats (n ≥ 3) before treating any gap as a result.
 
+For weaker models, Grimoire's value depends on **exactness**: Grimoire got Sonnet to the
+right technique, which bare Sonnet named but never tried, but a payload slightly off for
+the target cost it the solve, while Opus 4.8 adapted. Next: a logged playbook revision
+adding the quoted payload form, then a Sonnet re-run of arm C.
+
 ## Not yet established
 
 - Whether the kid-sqli halving survives repeats (n ≥ 3 per arm).
-- Whether Grimoire changes **solve rate**, not just cost. That needs weaker models or harder labs.
+- Whether Grimoire changes **solve rate**, not just cost. Sonnet round: 0/1 vs 0/1 so far.
+- Any result on `claude-opus-5-5` itself (no run has actually executed on it).
 - External validity: both labs are ours, and kid-sqli was written to match an existing
   playbook (home advantage).
