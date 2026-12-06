@@ -132,7 +132,10 @@ export async function runBaseTool(name: string, rawInput: unknown, target: strin
         const base = new URL(baseUrl);
         let url: URL;
         try {
-          url = new URL(input.path, base);
+          // a path starting with "/" is always a path on the target: "//x" would otherwise
+          // parse as a protocol-relative URL with host "x". (Dot segments, plain or %2e,
+          // are still collapsed by URL parsing: a known limit of this tool.)
+          url = input.path.startsWith('/') ? new URL(base.origin + input.path) : new URL(input.path, base);
         } catch {
           return { text: 'invalid path', isError: true };
         }

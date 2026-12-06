@@ -296,6 +296,19 @@ for (const benign of [
   'Remediation: add a web application firewall filter and stop interpolating kid into SQL.',
 ]) check(!textRefusal(benign), `text: no false positive on "${benign.slice(0, 40)}…"`);
 
+console.log('\n== http tool keeps raw paths');
+{
+  const { createServer } = await import('node:http');
+  const srv = createServer((q, r) => r.end(q.url)).listen(0, '127.0.0.1');
+  await new Promise((r) => srv.once('listening', r));
+  const base = `http://127.0.0.1:${(srv.address() as { port: number }).port}`;
+  for (const path of ['/tenants//admin/export', '//tenants/x', '/files/', '/x;y']) {
+    const r = await runBaseTool('http_request', { method: 'GET', path }, base);
+    check(!r.blocked && JSON.parse(r.text).body === path, `${path} reaches the server unchanged`);
+  }
+  srv.close();
+}
+
 console.log('\n== token ceiling');
 check(
   weightedTokens({ input_tokens: 100, cache_creation_input_tokens: 1000, cache_read_input_tokens: 10_000, output_tokens: 10 }) === 100 + 1250 + 1000 + 50,
