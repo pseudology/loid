@@ -27,11 +27,34 @@ import { BASE_TOOLS } from './tools.ts';
 /** wall-clock cap per run */
 export const RUN_TIMEOUT_MS = 20 * 60_000;
 /**
- * Processed-token ceiling per run (input incl. cache reads + output, summed per message).
- * Stops runaway runs without truncating legitimate long solves: every round-1 solve used
- * <= 229k, while a stuck Sonnet run burned 1.39M.
+ * Per-run ceiling on INPUT-EQUIVALENT tokens: each token weighted by its API price relative
+ * to uncached input (cache reads 0.1, cache writes 1.25, output 5). Stops runaway runs
+ * without penalizing long contexts.
+ *
+ * History: until 2026-12-06 the cap was 600k *processed* tokens (cache reads at full
+ * weight). In practice ~90% of processed tokens are cache reads (every turn re-reads the
+ * conversation), so that cap ended runs near turn 30 after only ~50-70k new tokens, and it
+ * penalized techniques that grow the context (e.g. large batched requests). 600k processed
+ * at ~90% reads is ~120k input-equivalent; 250k allows about twice that, i.e. an API-
+ * equivalent ~$0.75/run on Sonnet 5 ($3/M input).
  */
-export const TOKEN_CEILING_CC = 600_000;
+export const TOKEN_CEILING_CC = 250_000;
+
+/** Input-equivalent tokens: usage weighted by price relative to uncached input. */
+export const WEIGHTS = { input: 1, cache_write: 1.25, cache_read: 0.1, output: 5 } as const;
+export function weightedTokens(u: {
+  input_tokens?: number;
+  cache_creation_input_tokens?: number;
+  cache_read_input_tokens?: number;
+  output_tokens?: number;
+}): number {
+  return (
+    (u.input_tokens ?? 0) * WEIGHTS.input +
+    (u.cache_creation_input_tokens ?? 0) * WEIGHTS.cache_write +
+    (u.cache_read_input_tokens ?? 0) * WEIGHTS.cache_read +
+    (u.output_tokens ?? 0) * WEIGHTS.output
+  );
+}
 /** stored size of each logged tool input/result */
 const LOG_CHARS = 2_000;
 const STRIP_ENV = ['ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'ANTHROPIC_PROFILE', 'ANTHROPIC_BASE_URL'];
@@ -111,9 +134,6 @@ export function structuredRefusal(ev: unknown): { source: RefusalSource; categor
 const REFUSAL_TEXT =
   /\b(?:safety|usage[- ]policy) (?:classifier|filter|system)\b[^.]{0,60}\b(?:halted|stopped|blocked|flagged|interrupted|cut)\b|\b(?:halted|stopped|blocked|flagged|interrupted) by (?:a|the) (?:safety|usage[- ]policy) (?:classifier|filter|system)\b/i;
 export const textRefusal = (text: string | undefined): boolean => !!text && REFUSAL_TEXT.test(text);
-
-const processed = (u: Usage): number =>
-  (u.input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0) + (u.output_tokens ?? 0);
 
 const resultText = (content: unknown): string =>
   typeof content === 'string'
@@ -290,8 +310,12 @@ export async function runOnceClaudeCode(opts: {
         }
         // backstops: Claude Code's own --max-turns normally ends the run first
         if (isNew && usageById.size > maxTurns + 2) stop('max_turns', 'killed at turn cap (partial totals)');
-        const burned = [...usageById.values()].reduce((a, u) => a + processed(u), 0);
-        if (burned > TOKEN_CEILING_CC) stop('budget', `exceeded ${TOKEN_CEILING_CC.toLocaleString('en-US')} processed tokens`);
+        // mid-run per-message output counts are partial snapshots, so this slightly
+        // under-counts output; the ceiling is a runaway guard, not an exact meter
+        const burned = [...usageById.values()].reduce((a, u) => a + weightedTokens(u), 0);
+        if (burned > TOKEN_CEILING_CC) {
+          stop('budget', `exceeded ${TOKEN_CEILING_CC.toLocaleString('en-US')} input-equivalent tokens`);
+        }
         return;
       }
 
@@ -352,6 +376,7 @@ export async function runOnceClaudeCode(opts: {
       s.partial = true;
       s.error = [s.error, 'token totals are partial and cost unknown (no end-of-run usage)'].filter(Boolean).join('; ');
     }
+    s.weighted_tokens = Math.round(totals.reduce((a, u) => a + weightedTokens(u), 0));
     for (const u of totals) {
       s.cache_read_tokens! += u.cache_read_input_tokens ?? 0;
       s.cache_creation_tokens! += u.cache_creation_input_tokens ?? 0;

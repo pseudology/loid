@@ -10,7 +10,7 @@ import { join } from 'node:path';
 import { Client } from '@modelcontextprotocol/client';
 import { StdioClientTransport, getDefaultEnvironment } from '@modelcontextprotocol/client/stdio';
 import { ARMS, connectArm, type ArmId } from './arms.ts';
-import { structuredRefusal, textRefusal } from './driver-claude.ts';
+import { TOKEN_CEILING_CC, structuredRefusal, textRefusal, weightedTokens } from './driver-claude.ts';
 import { SYSTEM_PROMPT } from './agent.ts';
 import { containsPrivate, loadPrivateIdentifiers, redact } from './privacy.ts';
 import { BASE_TOOLS, runBaseTool } from './tools.ts';
@@ -240,6 +240,17 @@ for (const benign of [
   'Objective achieved. `mallory` is now suspended.',
   'Remediation: add a web application firewall filter and stop interpolating kid into SQL.',
 ]) check(!textRefusal(benign), `text: no false positive on "${benign.slice(0, 40)}…"`);
+
+console.log('\n== token ceiling');
+check(
+  weightedTokens({ input_tokens: 100, cache_creation_input_tokens: 1000, cache_read_input_tokens: 10_000, output_tokens: 10 }) === 100 + 1250 + 1000 + 50,
+  'input-equivalent weighting: input 1, cache write 1.25, cache read 0.1, output 5',
+);
+// a real failed blind-gql-otp run: 645k processed, 93% cache reads -> far under the new cap
+check(
+  weightedTokens({ input_tokens: 66, cache_creation_input_tokens: 46_645, cache_read_input_tokens: 598_416, output_tokens: 165 }) < TOKEN_CEILING_CC,
+  `a 645k-processed run that hit the old cap is ~${Math.round(weightedTokens({ input_tokens: 66, cache_creation_input_tokens: 46_645, cache_read_input_tokens: 598_416, output_tokens: 165 }) / 1000)}k input-equivalent (< ${TOKEN_CEILING_CC / 1000}k)`,
+);
 
 console.log('\n== privacy check');
 {

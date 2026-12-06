@@ -67,6 +67,8 @@ export interface RunSummary {
   output_tokens: number;
   cache_read_tokens?: number;
   cache_creation_tokens?: number;
+  /** claude-code driver: input-equivalent tokens (cache reads 0.1, writes 1.25, output 5); the ceiling's unit */
+  weighted_tokens?: number;
   /** models that produced output tokens (claude-code: from modelUsage); must equal `model` */
   models_used?: string[];
   /** true when the run was cut off before end-of-run totals: tokens are partial, cost unknown */

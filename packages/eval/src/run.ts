@@ -73,7 +73,7 @@ if (driver === 'api') {
 } else {
   console.log(
     `uses your Claude plan's usage allowance (no API billing) · ${RUN_TIMEOUT_MS / 60_000} min and ` +
-      `${TOKEN_CEILING_CC.toLocaleString('en-US')} processed-token cap/run`,
+      `${TOKEN_CEILING_CC.toLocaleString('en-US')} input-equivalent-token cap/run (cache reads count 0.1)`,
   );
   console.log('cost_usd in the results is an API-equivalent estimate only; nothing is billed');
 }
