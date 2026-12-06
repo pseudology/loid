@@ -171,6 +171,9 @@ for (const [id, signals] of [
   ['json-patch-field-filter-bypass', ['web.input.patch_document', 'access_control.property_level.privileged_field_filtered']],
   ['method-override-gate-bypass', ['access_control.function_level.method_restricted']],
   ['content-type-param-source-confusion', ['web.input.content_type_flexible', 'access_control.property_level.privileged_field_filtered']],
+  ['proxy-app-path-normalization', ['web.proxy.present', 'access_control.function_level.enforced_at_edge']],
+  ['web-cache-deception-delimiter', ['web.cache.present', 'web.cache.caches_by_extension', 'auth.session.established']],
+  ['hop-by-hop-header-stripping', ['web.proxy.present', 'access_control.function_level.trusts_proxy_header']],
 ] as const) {
   const r = kbMatchSurface(bundle, [...signals]);
   check(r.rows.some((x) => x.id === id && x.confidence === 'high'), `${id}: its signals give a high-confidence full match (lab_verified)`);
@@ -179,6 +182,13 @@ const filtered = kbMatchSurface(bundle, ['access_control.property_level.privileg
 check(
   ['json-duplicate-key-authz-bypass', 'json-patch-field-filter-bypass', 'content-type-param-source-confusion'].every((id) => filtered.partial_matches.some((p) => p.id === id)),
   'a filtered privileged field alone lists all three filter-bypass playbooks as partials, each naming its missing signal',
+);
+
+// a cache header seen passively is enough to surface cache deception as a candidate
+const cacheRaw = kbMatchSurface(bundle, [], 10, { status: 200, headers: { 'X-Cache': 'HIT', Age: '12' } });
+check(
+  cacheRaw.partial_matches.some((p) => p.id === 'web-cache-deception-delimiter' && p.missing_signals.includes('web.cache.caches_by_extension')),
+  'X-Cache: HIT alone → web-cache-deception-delimiter as a partial, naming the cache rule to probe',
 );
 
 // validation: no rule can emit an unregistered signal, and regexes must compile

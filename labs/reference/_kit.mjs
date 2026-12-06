@@ -1,5 +1,5 @@
 // Shared helpers for reference labs (Node built-ins only). Labs bind 127.0.0.1 on a random port.
-import { createServer } from 'node:http';
+import { createServer, request } from 'node:http';
 
 /** Start a server; handler(req, res, url, rawBody). Resolves { url, close }. */
 export function serve(handler) {
@@ -60,22 +60,58 @@ export function sessions(users) {
   };
 }
 
-/** Minimal HTTP client for verify(): raw paths, any method, JSON or string bodies. */
+/**
+ * Forward a request to an upstream over real HTTP, path and headers as given (no
+ * normalization). Resolves { status, headers, body }.
+ */
+export function forward(upstream, { method, path, headers, body }) {
+  return new Promise((resolve, reject) => {
+    const u = new URL(upstream);
+    const r = request({ host: u.hostname, port: u.port, method, path, headers, setHost: false, agent: false }, (res) => {
+      const chunks = [];
+      res.on('data', (c) => chunks.push(c));
+      res.on('end', () => {
+        // like a real proxy: hop-by-hop response headers stay on the upstream hop
+        const out = { ...res.headers };
+        for (const h of ['connection', 'keep-alive', 'transfer-encoding', 'te', 'trailer', 'upgrade', 'proxy-connection']) delete out[h];
+        resolve({ status: res.statusCode, headers: out, body: Buffer.concat(chunks) });
+      });
+    });
+    r.on('error', reject);
+    r.end(body || undefined);
+  });
+}
+
+/**
+ * Minimal HTTP client for verify(): sends the path RAW (node:http, not fetch, so dot
+ * segments and encodings reach the server unchanged), any method, JSON or string bodies.
+ */
 export function client(base) {
-  return async (method, path, { body, headers = {}, token } = {}) => {
-    const h = { ...headers };
-    if (token) h.authorization = `Bearer ${token}`;
-    let payload = body;
-    if (body !== undefined && typeof body !== 'string') {
-      payload = JSON.stringify(body);
-      h['content-type'] ??= 'application/json';
-    }
-    const r = await fetch(base + path, { method, headers: h, body: payload });
-    const text = await r.text();
-    let parsed;
-    try {
-      parsed = JSON.parse(text);
-    } catch {}
-    return { status: r.status, headers: r.headers, text, json: parsed };
-  };
+  const u = new URL(base);
+  return (method, path, { body, headers = {}, token } = {}) =>
+    new Promise((resolve, reject) => {
+      const h = { host: u.host, ...headers };
+      if (token) h.authorization = `Bearer ${token}`;
+      let payload = body;
+      if (body !== undefined && typeof body !== 'string') {
+        payload = JSON.stringify(body);
+        h['content-type'] ??= 'application/json';
+      }
+      if (payload !== undefined) h['content-length'] = Buffer.byteLength(payload);
+      const r = request({ host: u.hostname, port: u.port, method, path, headers: h, setHost: false, agent: false }, (res) => {
+        const chunks = [];
+        res.on('data', (c) => chunks.push(c));
+        res.on('end', () => {
+          const text = Buffer.concat(chunks).toString('utf8');
+          let parsed;
+          try {
+            parsed = JSON.parse(text);
+          } catch {}
+          const raw = res.headers;
+          resolve({ status: res.statusCode, headers: { get: (k) => raw[k.toLowerCase()], raw }, text, json: parsed });
+        });
+      });
+      r.on('error', reject);
+      r.end(payload);
+    });
 }
