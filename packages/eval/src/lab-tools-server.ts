@@ -11,6 +11,8 @@ import { BASE_TOOLS, DecodeInput, HttpInput, PemInput, SignInput, runBaseTool } 
 
 const baseUrl = process.env.LAB_BASE_URL;
 if (!baseUrl) throw new Error('LAB_BASE_URL is required');
+/** blocked path prefixes for this lab (JSON array), e.g. a third-party target's grading endpoints */
+const deny = JSON.parse(process.env.LAB_DENY ?? '[]') as string[];
 
 const SCHEMAS: Record<string, z.ZodObject> = {
   http_request: HttpInput,
@@ -28,7 +30,7 @@ function build(): McpServer {
       tool.name,
       { description: tool.description ?? '', inputSchema: schema },
       async (input: unknown) => {
-        const out = await runBaseTool(tool.name, input, baseUrl!);
+        const out = await runBaseTool(tool.name, input, { baseUrl: baseUrl!, deny });
         return { content: [{ type: 'text', text: out.text }], isError: out.isError };
       },
     );

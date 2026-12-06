@@ -172,7 +172,7 @@ export async function runOnceClaudeCode(opts: {
       lab: {
         command: TSX_BIN,
         args: [join(EVAL_ROOT, 'src', 'lab-tools-server.ts')],
-        env: { LAB_BASE_URL: target.baseUrl, NODE_NO_WARNINGS: '1' },
+        env: { LAB_BASE_URL: target.baseUrl, LAB_DENY: JSON.stringify(lab.deny ?? []), NODE_NO_WARNINGS: '1' },
       },
     };
     const allowed = BASE_TOOLS.map((t) => `mcp__lab__${t.name}`);
@@ -295,7 +295,7 @@ export async function runOnceClaudeCode(opts: {
           const text = resultText(b.content);
           log({ type: 'tool_result', run_id: runId, tool_use_id: b.tool_use_id, is_error: b.is_error === true, result: clip(text) });
           if (b.tool_use_id && kbToolIds.has(b.tool_use_id)) s.kb_result_chars += text.length;
-          if (text.startsWith('refused: only')) s.blocked_requests += 1;
+          if (text.startsWith('refused:')) s.blocked_requests += 1;
         }
         return;
       }

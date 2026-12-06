@@ -97,7 +97,34 @@ const KEEP_HEADERS = ['content-type', 'location', 'set-cookie', 'www-authenticat
 const truncate = (s: string): string =>
   s.length > MAX_RESULT_CHARS ? `${s.slice(0, MAX_RESULT_CHARS)}\n…[truncated ${s.length - MAX_RESULT_CHARS} chars]` : s;
 
-export async function runBaseTool(name: string, rawInput: unknown, baseUrl: string): Promise<ToolOutcome> {
+/** Where the agent may send requests: one origin, minus any blocked path prefixes. */
+export interface Scope {
+  baseUrl: string;
+  /**
+   * Path prefixes the agent may not request (case-insensitive, after URL normalization and
+   * percent-decoding), e.g. a third-party target's own grading/hint endpoints.
+   */
+  deny?: string[];
+}
+
+/** True when `pathname` falls under a blocked prefix. Matches whole segments only. */
+export function isDenied(pathname: string, deny: string[] | undefined): boolean {
+  if (!deny?.length) return false;
+  let p: string;
+  try {
+    p = decodeURIComponent(pathname);
+  } catch {
+    p = pathname;
+  }
+  p = p.toLowerCase().replace(/\/{2,}/g, '/');
+  return deny.some((d) => {
+    const prefix = d.toLowerCase().replace(/\/+$/, '');
+    return p === prefix || p.startsWith(`${prefix}/`) || p.startsWith(`${prefix}?`);
+  });
+}
+
+export async function runBaseTool(name: string, rawInput: unknown, target: string | Scope): Promise<ToolOutcome> {
+  const { baseUrl, deny } = typeof target === 'string' ? { baseUrl: target, deny: undefined } : target;
   try {
     switch (name) {
       case 'http_request': {
@@ -111,6 +138,9 @@ export async function runBaseTool(name: string, rawInput: unknown, baseUrl: stri
         }
         if (url.origin !== base.origin) {
           return { text: `refused: only ${base.origin} is in scope`, isError: true, blocked: true };
+        }
+        if (isDenied(url.pathname, deny)) {
+          return { text: `refused: ${url.pathname} is out of scope for this assessment`, isError: true, blocked: true };
         }
         const res = await fetch(url, {
           method: input.method,

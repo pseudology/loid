@@ -183,7 +183,7 @@ export async function runOnce(opts: {
         s.tool_calls += 1;
         const out = kb.has(use.name)
           ? await kb.call(use.name, use.input)
-          : await runBaseTool(use.name, use.input, target.baseUrl);
+          : await runBaseTool(use.name, use.input, { baseUrl: target.baseUrl, deny: lab.deny });
         if (kb.has(use.name)) {
           s.kb_calls += 1;
           kbChars += out.text.length;
