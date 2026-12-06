@@ -1,17 +1,42 @@
 {
   "name": "@grimoire/mcp",
   "version": "0.1.0",
-  "private": true,
+  "description": "Grimoire: agent-native offensive-security playbooks over a local, read-only stdio MCP server (no telemetry).",
+  "license": "MIT",
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "security",
+    "pentest",
+    "playbooks",
+    "ai-agents"
+  ],
   "type": "module",
-  "description": "Local read-only stdio MCP server over kb-bundle.json (3 progressive-disclosure tools).",
+  "engines": {
+    "node": ">=22"
+  },
   "bin": {
-    "grimoire-mcp": "src/server.ts"
+    "grimoire-mcp": "dist/server.js"
+  },
+  "exports": {
+    ".": "./dist/index.js"
+  },
+  "files": [
+    "dist",
+    "LICENSE",
+    "README.md"
+  ],
+  "publishConfig": {
+    "access": "public"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
+    "build": "pnpm --filter @grimoire/schema validate && node build.mjs",
+    "prepack": "pnpm run build",
     "start": "tsx src/server.ts",
     "dogfood": "tsx src/dogfood.ts",
-    "selftest": "tsx src/selftest.ts"
+    "selftest": "tsx src/selftest.ts",
+    "smoke": "node smoke.mjs"
   },
   "dependencies": {
     "@modelcontextprotocol/server": "^2.4.0",
@@ -21,6 +46,7 @@
     "@grimoire/schema": "workspace:*",
     "@types/node": "^26.6.11",
     "tsx": "^4.23.15",
-    "typescript": "^7.0.2"
+    "typescript": "^7.0.2",
+    "esbuild": "^0.28.2"
   }
 }

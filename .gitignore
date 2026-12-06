@@ -31,3 +31,6 @@ coverage/
 
 # eval run outputs (token logs, transcripts)
 packages/eval/results/
+
+# copied from the repo root by packages/mcp/build.mjs for the published package
+packages/mcp/LICENSE
