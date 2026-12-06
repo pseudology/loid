@@ -40,6 +40,16 @@ export const RUN_TIMEOUT_MS = 20 * 60_000;
  */
 export const TOKEN_CEILING_CC = 250_000;
 
+/**
+ * The ceiling as Claude Code enforces it: --max-budget-usd counts real spend, including
+ * output and hidden thinking, which the stream does not reveal mid-run (until 2026-12-06
+ * per-message output counts were placeholders, so our own check counted input only and
+ * long-thinking runs ran past the cap to the response limit). 250k input-equivalent tokens
+ * at Sonnet 5's $3/M input = $0.75. For other models the same dollar cap is a different
+ * token amount; it is the run's cost ceiling, stated in dollars.
+ */
+export const BUDGET_USD_CC = 0.75;
+
 /** Input-equivalent tokens: usage weighted by price relative to uncached input. */
 export const WEIGHTS = { input: 1, cache_write: 1.25, cache_read: 0.1, output: 5 } as const;
 export function weightedTokens(u: {
@@ -229,6 +239,7 @@ export async function runOnceClaudeCode(opts: {
       '--no-session-persistence',
       // hidden flag: lets Claude Code end cleanly (and still report totals) at the cap
       '--max-turns', String(maxTurns),
+      '--max-budget-usd', String(BUDGET_USD_CC),
     ];
     const env = { ...process.env };
     for (const k of STRIP_ENV) delete env[k];
@@ -327,8 +338,8 @@ export async function runOnceClaudeCode(opts: {
         }
         // backstops: Claude Code's own --max-turns normally ends the run first
         if (isNew && usageById.size > maxTurns + 2) stop('max_turns', 'killed at turn cap (partial totals)');
-        // mid-run per-message output counts are partial snapshots, so this slightly
-        // under-counts output; the ceiling is a runaway guard, not an exact meter
+        // backstop only: mid-run output counts are placeholders, so this counts input
+        // alone; --max-budget-usd (BUDGET_USD_CC) is the real ceiling
         // Grace step: crossing the ceiling does not cut the current response off mid-stream.
         // It may finish and its tool calls run (a run holding a valid token can use it);
         // the run stops when the NEXT response begins. A hard cap at 1.5x still applies.
@@ -367,6 +378,11 @@ export async function runOnceClaudeCode(opts: {
           s.error = [s.error, `model mismatch: requested ${model}, output from ${s.models_used.join(', ')}`]
             .filter(Boolean)
             .join('; ');
+        }
+        if (ev.subtype === 'error_max_budget_usd' && !finished) {
+          finished = true;
+          s.outcome = 'budget';
+          s.error = `reached the $${BUDGET_USD_CC} run budget (Claude Code --max-budget-usd)`;
         }
         if (ev.subtype === 'error_max_turns') {
           if (!finished) {

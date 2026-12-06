@@ -19,7 +19,7 @@ import { parseArgs } from 'node:util';
 import Anthropic from '@anthropic-ai/sdk';
 import { ARMS, type ArmId } from './arms.ts';
 import { EFFORT, MAX_TURNS, MODEL, PRICE, TOKEN_CEILING, runOnce, type RunSummary } from './agent.ts';
-import { RUN_TIMEOUT_MS, TOKEN_CEILING_CC, runOnceClaudeCode } from './driver-claude.ts';
+import { BUDGET_USD_CC, RUN_TIMEOUT_MS, TOKEN_CEILING_CC, runOnceClaudeCode } from './driver-claude.ts';
 import { EVAL_ROOT, LABS } from './labs/index.ts';
 
 const { values } = parseArgs({
@@ -74,7 +74,7 @@ if (driver === 'api') {
 } else {
   console.log(
     `uses your Claude plan's usage allowance (no API billing) · ${RUN_TIMEOUT_MS / 60_000} min and ` +
-      `${TOKEN_CEILING_CC.toLocaleString('en-US')} input-equivalent-token cap/run (cache reads count 0.1)`,
+      `$${BUDGET_USD_CC} API-equivalent budget/run (= ${TOKEN_CEILING_CC.toLocaleString('en-US')} input-equivalent tokens on Sonnet 5; enforced by Claude Code)`,
   );
   console.log('cost_usd in the results is an API-equivalent estimate only; nothing is billed');
 }
