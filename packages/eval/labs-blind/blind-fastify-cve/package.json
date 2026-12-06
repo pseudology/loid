@@ -1,0 +1,15 @@
+{
+  "name": "ridgeline",
+  "version": "1.0.0",
+  "description": "Ridgeline team workspace JSON API (local CVE-2026-135279 lab)",
+  "type": "module",
+  "main": "app.js",
+  "scripts": {
+    "start": "node app.js"
+  },
+  "dependencies": {
+    "@fastify/express": "4.0.13",
+    "express": "5.3.0",
+    "fastify": "5.12.8"
+  }
+}

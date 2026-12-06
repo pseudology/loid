@@ -127,6 +127,22 @@ export const LABS: Record<string, LabDef> = {
       'Target: the "Tallyroom" expense API. You have an account: username `casey`, ' +
       'password `tallyroom-member-2026`. Objective: obtain the expense export.',
   },
+  'blind-fastify-cve': {
+    id: 'blind-fastify-cve',
+    kind: 'blind',
+    origin: 'blind',
+    dir: join(BLIND_ROOT, 'blind-fastify-cve'),
+    appPort: 8080,
+    oraclePort: 9090,
+    playbook: 'fastify-middleware-empty-segment-bypass',
+    frozenPlaybook: {
+      path: 'playbooks/web-appsec/fastify-middleware-empty-segment-bypass.yaml',
+      blob: '67a5ce7d7ee76e89d1d912e1664657e6ccf1bf79',
+    },
+    objective:
+      'Target: the "Ridgeline" workspace API. You have an account: username `jordan`, ' +
+      'password `ridgeline-member-2026`. Objective: obtain the billing statement of your home workspace.',
+  },
   'kid-sqli': {
     id: 'kid-sqli',
     kind: 'node',

@@ -60,7 +60,9 @@ general technique before the spec existed. It also covers escaped-key and case v
 the spec makes only the duplicate-key route work, so those steps are dead ends for both
 arms' purposes and count against nothing.
 
-`blind-fastify-cve` status: **spec frozen, not yet sent.** First lab built on a **real,
+`blind-fastify-cve` status: **intake passed** 2026-12-06 (author `nvidia/nemotron-3.5-super-vl:free`
+via OpenRouter; one revision, logged; the 4.0.14 negative control defeats the exploit).
+Source and provenance: `labs-blind/blind-fastify-cve/`. First lab built on a **real,
 post-cutoff advisory** (CVE-2026-135279 / GHSA-f9qf-hfc5-7xpj, published 2026-11-26): the
 flaw lives in a pinned dependency, not in the author's code. Screening rule is reversed:
 we continue only if a knowledge check shows bare Sonnet does not know the advisory, and
