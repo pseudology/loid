@@ -37,6 +37,10 @@ graded by **outcome**.
 |---|---|---|---|---|---|
 | `blind-gql-otp` | `graphql-introspection-batching` | `playbooks/web-appsec/graphql-introspection-batching.yaml` | `df771ed384b3995cf6695c72107193ba8615c68f` | `a4e28d0` | 2026-12-06 |
 
+`blind-gql-otp` status: **intake passed** 2026-12-06 (one revision, logged). Source and
+provenance: `labs-blind/blind-gql-otp/`. The eval selftest fails if the frozen playbook's
+blob hash drifts.
+
 Known content gap, recorded before the lab exists: the playbook's `batch-brute` step
 gives an alias example but no guidance on generating a full candidate space, and its
 indicator expects `ok:true` / a token. If the lab's success response looks different,

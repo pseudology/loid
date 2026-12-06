@@ -1,0 +1,13 @@
+{
+  "name": "fieldnote-ops",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Fieldnote Ops GraphQL service",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "graphql": "16.8.1"
+  }
+}
