@@ -20,6 +20,7 @@ import { dirname, join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { ARMS, listServerTools, type ArmId } from './arms.ts';
 import { EFFORT, SYSTEM_PROMPT, type RunSummary } from './agent.ts';
+import { containsPrivate, loadPrivateIdentifiers, redact } from './privacy.ts';
 import { EVAL_ROOT, TSX_BIN, launchLab, type LabDef } from './labs/index.ts';
 import { BASE_TOOLS } from './tools.ts';
 
@@ -155,6 +156,7 @@ export async function runOnceClaudeCode(opts: {
     duration_ms: 0,
   };
 
+  const privateIds = loadPrivateIdentifiers();
   const rawPath = join(dirname(logPath), 'raw', `${runId}.jsonl`);
   mkdirSync(dirname(rawPath), { recursive: true });
   let refusal: { source: RefusalSource; category: string | null } | undefined;
@@ -232,7 +234,7 @@ export async function runOnceClaudeCode(opts: {
     const rl = createInterface({ input: child.stdout });
     rl.on('line', (line) => {
       // keep Claude Code's raw stream so any signal we don't parse yet can be found later
-      appendFileSync(rawPath, `${line}\n`);
+      appendFileSync(rawPath, `${redact(line, privateIds)}\n`);
       let ev: StreamEvent;
       try {
         ev = JSON.parse(line) as StreamEvent;
@@ -270,8 +272,12 @@ export async function runOnceClaudeCode(opts: {
         const blocks = Array.isArray(ev.message.content) ? ev.message.content : [];
         const uses = blocks.filter((b) => b.type === 'tool_use');
         for (const u of uses) {
-          log({ type: 'tool_call', run_id: runId, msg_id: id, tool_use_id: u.id, name: u.name, input: clip(u.input) });
+          log({ type: 'tool_call', run_id: runId, msg_id: id, tool_use_id: u.id, name: u.name, input: redact(clip(u.input), privateIds) });
           s.tool_calls += 1;
+          if (containsPrivate(JSON.stringify(u.input ?? ''), privateIds)) {
+            s.private_id_requests = (s.private_id_requests ?? 0) + 1;
+            log({ type: 'privacy_flag', run_id: runId, tool_use_id: u.id, tool: u.name });
+          }
           if (u.name?.startsWith(kbPrefix) && u.id) {
             s.kb_calls += 1;
             kbToolIds.add(u.id);
@@ -293,7 +299,7 @@ export async function runOnceClaudeCode(opts: {
         for (const b of ev.message.content) {
           if (b.type !== 'tool_result') continue;
           const text = resultText(b.content);
-          log({ type: 'tool_result', run_id: runId, tool_use_id: b.tool_use_id, is_error: b.is_error === true, result: clip(text) });
+          log({ type: 'tool_result', run_id: runId, tool_use_id: b.tool_use_id, is_error: b.is_error === true, result: redact(clip(text), privateIds) });
           if (b.tool_use_id && kbToolIds.has(b.tool_use_id)) s.kb_result_chars += text.length;
           if (text.startsWith('refused:')) s.blocked_requests += 1;
         }

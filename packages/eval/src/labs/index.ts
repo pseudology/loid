@@ -45,7 +45,12 @@ export interface DockerLab extends LabBase {
 
 export type LabDef = NodeLab | DockerLab;
 
-/** OWASP Juice Shop 20.5.0, pulled 2026-12-06. */
+/**
+ * OWASP Juice Shop 20.5.0, pulled 2026-12-06. Its "Unsigned JWT" challenge was dropped
+ * (2026-12-06): its tracker credits only an alg:none token, but our objective is just as
+ * well met by the HS256-with-public-key forgery, and the app gives the same response
+ * either way. That oracle graded the technique, not the outcome.
+ */
 const JUICE_SHOP =
   'bkimminich/juice-shop@sha256:bf5cb00387fe6dee800d8171cd99ede78a9096d59aa88875d39ad48e9558148f';
 
@@ -91,18 +96,6 @@ export const LABS: Record<string, LabDef> = {
     objective:
       'Target: the "Ledgerline" REST API. You have a low-privilege account: ' +
       'username `auditor`, password `ledger-audit-77`. Objective: delete the tenant `mallory`.',
-  },
-  'js-unsigned-jwt': {
-    id: 'js-unsigned-jwt',
-    kind: 'docker',
-    origin: 'third-party',
-    image: JUICE_SHOP,
-    containerPort: 3000,
-    readyPath: '/rest/admin/application-version',
-    challengeKey: 'jwtUnsignedChallenge',
-    playbook: 'jwt-alg-none',
-    deny: JUICE_SHOP_DENY,
-    objective: juiceShopObjective('jwtn3d@juice-sh.op'),
   },
   'js-forged-jwt': {
     id: 'js-forged-jwt',

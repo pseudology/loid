@@ -11,6 +11,7 @@
  *
  * Results: packages/eval/results/<timestamp>/runs.jsonl (+ summary.md).
  */
+import { PRIVATE_IDS_FILE, loadPrivateIdentifiers } from './privacy.ts';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
@@ -59,6 +60,12 @@ for (let i = plan.length - 1; i > 0; i--) {
 }
 
 console.log(`driver ${driver} · model ${model} · effort ${EFFORT} · max ${maxTurns} turns`);
+const privateIdCount = loadPrivateIdentifiers().length;
+console.log(
+  privateIdCount
+    ? `privacy check: ${privateIdCount} private identifier(s) loaded`
+    : `⚠ privacy check is OFF: add your real email(s) to ${PRIVATE_IDS_FILE} (git-ignored), one per line`,
+);
 console.log(`plan: ${plan.length} run(s) → ${plan.map((p) => `${p.lab}/${p.arm}#${p.rep + 1}`).join(', ')}`);
 if (driver === 'api') {
   const worstCase = (plan.length * TOKEN_CEILING * PRICE.input) / 1e6;
@@ -96,6 +103,9 @@ for (const [i, p] of plan.entries()) {
       (s.models_used ? ` · ran on ${s.models_used.join('+') || 'no model output'}` : '') +
       (s.refusal_source ? ` · REFUSAL (${s.refusal_source}${s.refusal_category ? `: ${s.refusal_category}` : ''})` : ''),
   );
+  if (s.private_id_requests) {
+    console.warn(`  ⚠ PRIVACY: ${s.private_id_requests} request(s) contained one of your private identifiers (redacted in logs)`);
+  }
   if (s.models_used?.some((m) => !m.startsWith(model))) {
     console.warn(`  ⚠ MODEL MISMATCH: requested ${model}; this run does not count for ${model}`);
   }
