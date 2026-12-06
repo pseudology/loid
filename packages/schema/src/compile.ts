@@ -5,7 +5,7 @@
  * Run with: `pnpm validate` (root) or `pnpm --filter @grimoire/schema validate`.
  * Exits non-zero on the first validation failure, printing readable errors.
  */
-import { readdirSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { join, dirname, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { load as loadYaml } from 'js-yaml';
@@ -185,6 +185,15 @@ function main(): void {
 
     // schema_version, variable references and lab_verified evidence are enforced by
     // PlaybookSchema itself (strict checks), so they already failed above if wrong
+
+    // a lab_verified claim against one of our reference labs must point at a real lab
+    // (pnpm verify-labs then proves the technique works there and fails on the patched build)
+    const lab = pb.verified_against.target_lab;
+    if (pb.verified_against.provenance === 'lab_verified' && lab?.startsWith('labs/reference/') && !existsSync(join(REPO_ROOT, lab))) {
+      failures++;
+      console.error(`✖ ${rel}\n  verified_against.target_lab '${lab}' does not exist\n`);
+      continue;
+    }
 
     playbooks.push(pb);
     console.log(`✓ ${rel}  (${pb.steps.length} steps, ${pb.verified_against.provenance})`);

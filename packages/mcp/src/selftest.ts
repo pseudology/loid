@@ -165,6 +165,22 @@ check(kbSearch(bundle, 'x', 5, httpText).rows[0]?.id === FASTIFY, 'raw_response 
 check(kbSearch(bundle, 'x', 5, fastify404.body).rows[0]?.id !== FASTIFY, 'a bare body without the status does not fire the status-gated rule');
 check(kbSearch(bundle, 'jwt').extracted_signals === undefined && kbSearch(bundle, 'jwt').rows.every((r) => !r.fingerprint_match), 'no raw_response → search output unchanged (no new fields)');
 
+// Sprint 1: each new playbook is reachable from its own surface
+for (const [id, signals] of [
+  ['tenant-id-path-body-mismatch', ['api.object_reference.in_path_and_body', 'access_control.function_level.scoped_by_path_param']],
+  ['json-patch-field-filter-bypass', ['web.input.patch_document', 'access_control.property_level.privileged_field_filtered']],
+  ['method-override-gate-bypass', ['access_control.function_level.method_restricted']],
+  ['content-type-param-source-confusion', ['web.input.content_type_flexible', 'access_control.property_level.privileged_field_filtered']],
+] as const) {
+  const r = kbMatchSurface(bundle, [...signals]);
+  check(r.rows.some((x) => x.id === id && x.confidence === 'high'), `${id}: its signals give a high-confidence full match (lab_verified)`);
+}
+const filtered = kbMatchSurface(bundle, ['access_control.property_level.privileged_field_filtered']);
+check(
+  ['json-duplicate-key-authz-bypass', 'json-patch-field-filter-bypass', 'content-type-param-source-confusion'].every((id) => filtered.partial_matches.some((p) => p.id === id)),
+  'a filtered privileged field alone lists all three filter-bypass playbooks as partials, each naming its missing signal',
+);
+
 // validation: no rule can emit an unregistered signal, and regexes must compile
 const leaves = new Set(['web.response.fingerprint.fastify']);
 const rule = (r: Partial<FingerprintRule>): FingerprintRule => ({ id: 'probe', description: 'd', match: { body: 'x' }, emits: ['web.response.fingerprint.fastify'], confidence: 'high', ...r });

@@ -11,6 +11,7 @@
     "validate": "pnpm --filter @grimoire/schema validate",
     "typecheck": "pnpm -r typecheck",
     "viewer": "pnpm --filter @grimoire/viewer dev",
-    "build:viewer": "pnpm --filter @grimoire/viewer build"
+    "build:viewer": "pnpm --filter @grimoire/viewer build",
+    "verify-labs": "pnpm validate && node labs/reference/verify.mjs"
   }
 }

@@ -1,0 +1,147 @@
+schema_version: "1.1.0"
+id: tenant-id-path-body-mismatch
+title: "Object named twice: authorized from the path, used from the body"
+summary: >
+  Multi-tenant APIs often name the tenant, account or object in two places at once: the
+  path (/tenants/{tenant}/...) and the body, a header or the query. If the authorization
+  middleware checks one copy and the handler acts on the other, a request whose path names
+  an object you may use and whose body names the victim's passes the check and acts on
+  the victim. Also covers header-vs-path, query-vs-path and nested-vs-top-level variants.
+category: web-appsec
+tags: [access-control, multi-tenant, bola, parameter-source, api-logic]
+
+target:
+  kind: api
+  base_url_var: TARGET_URL
+
+surface:
+  description: >
+    Applies to an API where a route scoped by a path segment (tenant, workspace, account,
+    project) refuses you for other values, and the same identifier also travels in the
+    body, a header or the query of that request (or responses show it as a field).
+  required_signals:
+    - api.object_reference.in_path_and_body
+    - access_control.function_level.scoped_by_path_param
+
+variables:
+  - name: TARGET_URL
+    type: uri
+    external: true
+  - name: session_token
+    type: token
+    external: true
+    description: Your own session, a member of at least one tenant.
+  - name: own_id
+    type: string
+    description: An identifier you are authorized for (your tenant/account/project).
+  - name: victim_id
+    type: string
+    description: An identifier you are refused for (seen in errors, listings, invites, ids in responses).
+  - name: scoped_route
+    type: string
+    description: Method + path whose path segment is checked, e.g. POST /api/tenants/{tenant}/reports.
+  - name: second_location
+    type: string
+    description: Where else the identifier travels (body field, header, query parameter).
+
+workflow_start: map-object-references
+steps:
+  - id: map-object-references
+    intent: >
+      Read the API's own index or docs, then list routes scoped by an identifier in the
+      path. For each, find every OTHER place the same identifier appears: body fields
+      (tenantId, accountId, workspace, orgId, owner), headers (X-Tenant-ID, X-Account,
+      X-Org), query parameters, nested objects. Request schemas, client JavaScript and
+      responses that echo the identifier back are the usual sources.
+    impact: read_only
+    consumes: [TARGET_URL, session_token]
+    payloads:
+      - "GET {{TARGET_URL}}/api   (and /docs, /openapi.json): routes and request bodies"
+      - "Look for the same id in path AND body/header/query: POST /tenants/acme/reports {\"tenantId\":\"acme\"}"
+    captures:
+      - name: scoped_route
+        from: derived
+      - name: second_location
+        from: derived
+      - name: own_id
+        from: response.body
+    pivots:
+      on_completion: [baseline-control]
+
+  - id: baseline-control
+    intent: >
+      Confirm the check: the scoped route with your own id in every location works, and
+      with the victim's id in the PATH it is refused (401/403). Without this refusal the
+      route is simply unprotected and this playbook does not apply.
+    impact: read_only
+    consumes: [scoped_route, own_id, victim_id]
+    payloads:
+      - "{{scoped_route}} with {{own_id}} in path and {{second_location}}   expect: 200"
+      - "{{scoped_route}} with {{victim_id}} in path and {{second_location}}   expect: 403/401"
+    success_indicators:
+      - kind: http
+        status: 403
+        match: "refused for the victim id in the path, allowed for your own"
+        confidence: high
+    pivots:
+      on_success: [mismatch]
+      on_failure: [done-negative]
+
+  - id: mismatch
+    intent: >
+      Keep YOUR id where the check reads it and put the VICTIM's id where the handler might
+      read it. Try each split that fits the route, one at a time.
+    impact: state_changing
+    consumes: [scoped_route, own_id, victim_id, second_location]
+    payloads:
+      - "Path own, body victim:    POST /tenants/{{own_id}}/reports  {\"tenantId\":\"{{victim_id}}\"}"
+      - "Path own, header victim:  X-Tenant-ID: {{victim_id}}"
+      - "Path own, query victim:   ?tenantId={{victim_id}}   (also both: ?tenant={{own_id}}&tenant={{victim_id}})"
+      - "Body field the check ignores: {\"tenantId\":\"{{own_id}}\",\"report\":{\"tenantId\":\"{{victim_id}}\"}}"
+      - "Reverse split if the check reads the body/header: path victim, body/header own"
+    success_indicators:
+      - kind: http
+        status: 200
+        match: "data or an effect belonging to the victim id (its name, its records), not yours"
+        confidence: high
+        note: >
+          Read the response for WHOSE data came back. A 200 with your own tenant's data means
+          the handler used the authorized copy: try the next location.
+    pivots:
+      on_success: [verify]
+      on_failure: [done-negative]
+
+  - id: verify
+    intent: >
+      Confirm the cross-tenant effect independently: for a read, the returned records
+      belong to the victim id; for a write, read the victim's object back by another route
+      or observe the change. Repeat once.
+    impact: read_only
+    consumes: [victim_id]
+    success_indicators:
+      - kind: http
+        status: 200
+        match: "victim-owned data or a change on the victim's object, reproducible"
+        confidence: high
+    pivots:
+      on_success: [done-positive]
+      on_failure: [done-negative]
+
+  - id: done-positive
+    intent: Terminal - authorization and the action read the identifier from different places.
+    impact: read_only
+
+  - id: done-negative
+    intent: >
+      Terminal - the handler uses the authorized copy, rejects a mismatch, or the route has
+      no second location. Reach it only after every location found in the map was tried.
+    impact: read_only
+
+verified_against:
+  provenance: lab_verified
+  target_lab: labs/reference/tenant-id-path-body-mismatch.lab.mjs
+  date: "2026-12-06"
+
+references:
+  - "OWASP API Security Top 10 2023: API1 Broken Object Level Authorization"
+  - "CWE-639 (Authorization Bypass Through User-Controlled Key), CWE-863"
