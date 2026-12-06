@@ -95,8 +95,9 @@ steps:
     impact: read_only
 
 verified_against:
-  provenance: authored_unverified
-  date: "2026-12-05"
+  provenance: lab_verified
+  target_lab: labs/reference/graphql-introspection-batching.lab.mjs
+  date: "2026-12-07"
   source: "https://portswigger.net/web-security/graphql"
 
 references:

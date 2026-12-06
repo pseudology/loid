@@ -1,0 +1,13 @@
+{
+  "name": "@grimoire/reference-labs",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Reference labs: each playbook's technique works on the vulnerable build and fails on the patched one (pnpm verify-labs).",
+  "dependencies": {
+    "express": "5.3.0",
+    "fastify": "5.12.8",
+    "fastify-express-4.0.13": "npm:@fastify/express@4.0.13",
+    "fastify-express-4.0.14": "npm:@fastify/express@4.0.14"
+  }
+}

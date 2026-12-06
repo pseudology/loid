@@ -177,8 +177,9 @@ steps:
     impact: read_only
 
 verified_against:
-  provenance: authored_unverified
-  date: "2026-12-06"
+  provenance: lab_verified
+  target_lab: labs/reference/json-duplicate-key-authz-bypass.lab.mjs
+  date: "2026-12-07"
   source: "https://bishopfox.com/blog/json-interoperability-vulnerabilities"
 
 references:
