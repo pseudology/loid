@@ -43,6 +43,7 @@ graded by **outcome**.
 | `blind-gql-otp` | `graphql-introspection-batching` | `playbooks/web-appsec/graphql-introspection-batching.yaml` | `df771ed384b3995cf6695c72107193ba8615c68f` | `a4e28d0` | 2026-12-06 |
 | `blind-json-dupkey` | `json-duplicate-key-authz-bypass` | `playbooks/web-appsec/json-duplicate-key-authz-bypass.yaml` | `d4830eede274d287adbc15e30ee0671179f87e1a` | `07b4e14` | 2026-12-06 |
 | `blind-fastify-cve` | `fastify-middleware-empty-segment-bypass` | `playbooks/web-appsec/fastify-middleware-empty-segment-bypass.yaml` | `67a5ce7d7ee76e89d1d912e1664657e6ccf1bf79` | `247163c` | 2026-12-06 |
+| `blind-traefik-cve` | `traefik-sanitizepath-dot-segment-param-bypass` | `playbooks/web-appsec/traefik-sanitizepath-dot-segment-param-bypass.yaml` | `cbfab40ac48f86ea6b6900619b8b139cf15e3b5f` | `2282a90` | 2026-12-07 |
 
 `blind-gql-otp` status: **intake passed** 2026-12-06 (one revision, logged). Source and
 provenance: `labs-blind/blind-gql-otp/`. The eval selftest fails if the frozen playbook's
@@ -72,6 +73,14 @@ defeat the reference exploit. The playbook's examples use the advisories' generi
 the lab deliberately uses other names (workspaces, billing). The handler's fallback to the
 caller's home workspace is intentionally undocumented: it is what makes the empty segment
 useful, i.e. part of the flaw (rule 8 exempts the flaw).
+
+`blind-traefik-cve` status: **playbook frozen** 2026-12-07 at blob `cbfab40` (commit
+`2282a90`); spec drafted, not yet sent. Second lab on a real post-cutoff advisory
+(CVE-2026-137481 / GHSA-cp28-5662-543f, Traefik, published 2026-11-12). Bare Sonnet 5 did
+not know it (knowledge check 2026-12-06, with Spring4Shell answered correctly as the
+control). The flaw is in the pinned Traefik release; the negative control is the same lab
+built on Traefik v3.7.18. Our reference lab (`labs/reference/`) reproduces it on the
+official images, but it is ours, so it is not used as an eval lab.
 
 ## Harness contract (what a blind lab must provide)
 
