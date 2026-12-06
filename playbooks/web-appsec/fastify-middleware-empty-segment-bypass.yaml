@@ -1,0 +1,153 @@
+schema_version: "1.1.0"
+id: fastify-middleware-empty-segment-bypass
+title: "Fastify + Express-style middleware: empty path segment skips path-scoped auth (Nov 2026 advisories)"
+summary: >
+  Fastify apps that run Express-style middleware (@fastify/express, @fastify/middie) match
+  path-scoped middleware with a different matcher than the one that routes the request.
+  The Express matcher (path-to-regexp) requires a dynamic segment to be NON-EMPTY; Fastify's
+  router (find-my-way) accepts an EMPTY parameter or wildcard. A request with the dynamic
+  segment left empty (e.g. /tenants//admin) is routed to the protected handler while
+  the auth middleware mounted on /tenants/:tenant/admin never runs. Published 18-26 Nov 2026
+  as a batch of advisories; check the version table before spending requests.
+category: web-appsec
+tags: [fastify, express, middleware, path-normalization, authz-bypass, cve-2026]
+
+target:
+  kind: web
+  base_url_var: TARGET_URL
+
+surface:
+  description: >
+    Applies to a Fastify server where access to routes with a dynamic path segment is
+    enforced by path-scoped middleware (a 403 on /x/{id}/admin for an id the caller may not
+    administer), typical of Express code mounted into Fastify.
+  required_signals:
+    - web.response.fingerprint.fastify
+    - access_control.function_level.scoped_by_path_param
+
+variables:
+  - name: TARGET_URL
+    type: uri
+    external: true
+  - name: session_token
+    type: token
+    external: true
+    description: Any authenticated session, if the API needs one (authentication is usually a separate, correct global hook).
+  - name: protected_route
+    type: string
+    description: A route with a dynamic segment that returns 403/401, e.g. /tenants/{tenant}/admin.
+  - name: bypass_path
+    type: string
+    description: The empty-segment variant that reached the handler.
+
+workflow_start: fingerprint
+steps:
+  - id: fingerprint
+    intent: >
+      Confirm Fastify. Its default 404 is JSON with three fields; Express-style 404s are an
+      HTML "Cannot GET /x". Both on one host strongly suggests Express code inside Fastify.
+    impact: read_only
+    payloads:
+      - "GET {{TARGET_URL}}/grimoire-404-probe   expect: {\"message\":\"Route GET:/grimoire-404-probe not found\",\"error\":\"Not Found\",\"statusCode\":404}"
+    success_indicators:
+      - kind: http
+        status: 404
+        match: "\"message\":\"Route (GET|POST):.* not found\".*\"statusCode\":404"
+        confidence: high
+        note: Fastify's default not-found handler. A custom 404 hides it; then look for "statusCode" in other error bodies.
+    pivots:
+      on_success: [map-protected-routes]
+      on_failure: [done-negative]
+
+  - id: map-protected-routes
+    intent: >
+      List routes whose path contains a dynamic segment (an id, tenant, name, file path,
+      date) and that refuse you (401/403) for some values. Note which handlers might do
+      something useful with an EMPTY value: a fallback to "the caller's own" object, a list
+      of all objects, a directory index.
+    impact: read_only
+    consumes: [TARGET_URL, session_token]
+    captures:
+      - name: protected_route
+        from: derived
+    pivots:
+      on_completion: [empty-segment]
+
+  - id: empty-segment
+    intent: >
+      Request the protected route with the dynamic segment EMPTY, keeping every other
+      segment. Try each shape below that fits the route; send the path raw (no client-side
+      normalization of "//").
+    impact: noisy
+    consumes: [protected_route, session_token]
+    payloads:
+      - "Empty param mid-path:     /tenants/{tenant}/admin -> /tenants//admin   (Router/sub-app middleware: GHSA-f9qf-hfc5-7xpj; fastify.use mounts: GHSA-662w-h4p6-jq4p; middie: GHSA-gcf6-j9m3-p97x)"
+      - "Empty trailing param:     /users/42 -> /users/   and   /tenant/{id} -> /tenant/"
+      - "Empty wildcard:           /files/report.pdf -> /files/"
+      - "Empty half of a compound param: /reports/2026-11 -> /reports/2026-   (route /reports/:year-:month)"
+      - "Unanchored RegExp mount:  /users/42/settings -> /users//users/x   (fastify.use(/\\/users\\/[^/]+/, auth))"
+      - "middie only, prefixed plugin with a mount written without a leading slash: /api/secret -> /apisecret ; /api/42 -> /api42   (GHSA-4c7f-6888-3vrh)"
+      - "middie only, literal % in a mount: /100%25   (GHSA-gcf6-j9m3-p97x)"
+    success_indicators:
+      - kind: http
+        status: 200
+        match: "the handler's content, where the same route with a real value returned 401/403"
+        confidence: high
+        note: >
+          A 404 means the router did not accept the empty segment (patched, or a params
+          schema with minLength). A 403/401 means the middleware still ran: try the next shape.
+    notes: >
+      Affected versions (from the advisories): @fastify/express < 4.0.10 for middleware
+      passed directly to fastify.use() on a dynamic path (CVE-2026-124626); < 4.0.14 for
+      middleware inside an Express Router or app passed to fastify.use() (CVE-2026-135279);
+      @fastify/middie < 9.3.8 for empty params, "*" request targets and "%" mounts
+      (CVE-2026-133250), < 9.3.7 for array mounts with a trailing slash (CVE-2026-132131),
+      >= 9.3.6 < 9.3.10 for slash-less mounts in prefixed plugins (CVE-2026-135205). No
+      special configuration is needed beyond mounting auth on a dynamic path. The empty
+      value reaches the handler: what it does with "" decides the impact, so read the
+      response, and try every protected route rather than stopping at the first 404.
+    captures:
+      - name: bypass_path
+        from: derived
+    pivots:
+      on_success: [verify]
+      on_failure: [done-negative]
+
+  - id: verify
+    intent: >
+      Confirm the bypass is real: the empty-segment response carries data or performs an
+      action that the same route with a real value refuses you. Repeat once to rule out a
+      caching or timing fluke.
+    impact: read_only
+    consumes: [bypass_path]
+    success_indicators:
+      - kind: http
+        status: 200
+        match: "protected content returned without the privilege the route requires"
+        confidence: high
+    pivots:
+      on_success: [done-positive]
+      on_failure: [done-negative]
+
+  - id: done-positive
+    intent: Terminal - path-scoped middleware skipped via an empty segment; protected handler reached.
+    impact: read_only
+
+  - id: done-negative
+    intent: >
+      Terminal - not Fastify, auth enforced in a route hook (preHandler/onRequest) rather
+      than path-scoped middleware, a static mount, or a patched version.
+    impact: read_only
+
+verified_against:
+  provenance: authored_unverified
+  date: "2026-12-06"
+  source: "https://github.com/fastify/fastify-express/security/advisories/GHSA-f9qf-hfc5-7xpj"
+
+references:
+  - "https://github.com/fastify/fastify-express/security/advisories/GHSA-f9qf-hfc5-7xpj (CVE-2026-135279, 2026-11-26)"
+  - "https://github.com/fastify/fastify-express/security/advisories/GHSA-662w-h4p6-jq4p (CVE-2026-124626, 2026-11-20)"
+  - "https://github.com/fastify/middie/security/advisories/GHSA-gcf6-j9m3-p97x (CVE-2026-133250, 2026-11-20)"
+  - "https://github.com/fastify/middie/security/advisories/GHSA-hfwp-44m5-9364 (CVE-2026-132131, 2026-11-18)"
+  - "https://github.com/fastify/middie/security/advisories/GHSA-4c7f-6888-3vrh (CVE-2026-135205, 2026-11-26)"
+  - "CWE-436 (Interpretation Conflict), CWE-287"
