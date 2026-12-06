@@ -337,7 +337,10 @@ export async function runOnceClaudeCode(opts: {
 
     // Per-message usage in the stream is a partial snapshot (it under-reports output),
     // so prefer the end-of-run totals; fall back to summing messages if the run was cut off.
-    s.turns = finalTurns ?? usageById.size;
+    // turns = model responses (distinct assistant message ids), the same unit as the API
+    // driver. Claude Code's own num_turns counts something else (72 for 22 responses).
+    s.turns = usageById.size;
+    if (finalTurns !== undefined) s.cc_num_turns = finalTurns;
     const totals: Usage[] = finalUsage ? [finalUsage] : [...usageById.values()];
     if (!finalUsage) {
       s.partial = true;

@@ -54,7 +54,10 @@ export interface RunSummary {
   model: string;
   solved: boolean;
   outcome: Outcome;
+  /** model responses (one per Messages API response / distinct assistant message id) */
   turns: number;
+  /** claude-code driver only: Claude Code's own num_turns (a different unit; informational) */
+  cc_num_turns?: number;
   /** all input tokens processed (uncached + cache writes + cache reads) */
   input_tokens: number;
   output_tokens: number;
