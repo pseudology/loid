@@ -37,6 +37,7 @@ namespaces:
   auth.session: Session establishment and handling.
   access_control.object_level: Per-object authorization (BOLA/IDOR surface).
   access_control.function_level: Per-function/role authorization (BFLA surface).
+  access_control.property_level: Per-property authorization on objects the caller may write (BOPLA / mass-assignment surface).
   api.graphql: GraphQL endpoints and features.
   api.object_reference: How the API exposes object identifiers.
   web.input: How the target accepts user-supplied input.
@@ -69,6 +70,7 @@ signals:
   # ---- access_control ----------------------------------------------------
   access_control.object_level.unverified: Object access is not checked against the requesting user.
   access_control.function_level.unverified: Privileged functions are reachable without a role check.
+  access_control.property_level.privileged_field_filtered: A privileged property (e.g. role) in a write body is rejected or silently dropped, while other properties of the same object are accepted.
 
   # ---- api ---------------------------------------------------------------
   api.graphql.endpoint.present: A GraphQL endpoint responds to queries.
@@ -78,6 +80,7 @@ signals:
 
   # ---- web ---------------------------------------------------------------
   web.input.accepts_url: A parameter accepts a URL or hostname.
+  web.input.json_body: An endpoint accepts a JSON request body.
   web.input.reflected: User input is reflected in the response.
   web.request.server_side_fetch_suspected: Input appears to trigger a server-side fetch.
   web.response.no_reflection: The response reveals nothing about the processed input (blind).
