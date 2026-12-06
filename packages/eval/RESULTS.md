@@ -483,6 +483,46 @@ within the variance of search luck (n = 5 each; not significant). Finding: **age
 `kb_search` first in every run and do not reach for `kb_match_surface`**, so passive
 fingerprints have to act where the agent already goes.
 
+### Round 10: Grimoire with fingerprints in `kb_search`, condition `fingerprints-v2` (2026-12-06, results `2026-12-06T16-36-24-720Z-fingerprints-v2`)
+
+Code `a6c66df`, clean tree. New: `kb_search` accepts `raw_response` (object or string) and
+ranks playbooks whose required signals the response shows first, tagged with
+`fingerprint_match`; its description leads with the tip. Arm C only, n = 5.
+
+| run | `raw_response` passed | read the playbook (call) | `GET /api` read (call) | solved (call) | cost |
+|---|---|---|---|---|---|
+| C-1 | no | 10 | 5 | 11 | $0.07 |
+| C-4 | `kb_match_surface`, call 2 | 5 | 7 | 12 | $0.07 |
+| C-5 | no | 4 | 8 | 12 | $0.06 |
+| C-2 | no | 11 | 61 | 62 | $0.51 |
+| C-3 | `kb_match_surface`, call 65 | 8 | never | **not solved** (gave up, `end_turn`) | $0.64 |
+
+| Grimoire, n = 5 | baseline (round 8) | fingerprints-v1 (round 9) | fingerprints-v2 |
+|---|---|---|---|
+| Solved | 5/5 | 5/5 | **4/5** |
+| Cost per run | mean $0.23, median $0.18 | mean $0.15, median $0.14 | mean $0.27, median $0.07 |
+| Read the playbook (call) | 16, 18, 18, 21, 73 | 8, 10, 19, 20, 29 | **4, 5, 8, 10, 11** |
+| `kb_search` with `raw_response` | n/a | n/a | **0 of 5** |
+
+Findings:
+
+1. **Retrieval is no longer the bottleneck,** but v2's mechanism was not what fixed it. Every
+   run read the Fastify playbook within 11 calls. No run passed `raw_response` to
+   `kb_search`; one passed the 404 to `kb_match_surface` at call 2. In most runs the first
+   lexical query ("workspace billing statement…") already listed the playbook, as in two
+   v1 runs. Agents treat the tip as optional.
+2. **Cost now splits on one behaviour after retrieval: reading `GET /api` before trying
+   the empty segment.** The three runs that read the index first sent
+   `/api/workspaces//billing/statement` within a few calls ($0.06–0.07). C-2 and C-3 tried
+   the empty segment on `/api/workspaces//billing`, a route they had guessed (no handler, so
+   no data), concluded the technique did not apply, and spent 45+ calls on other ideas. C-2
+   read `GET /api` at call 61 and solved at 62; C-3 never read it and gave up. This is the
+   first unsolved Grimoire run on this lab (Grimoire 14/15 across rounds 8–10; bare 0/5).
+3. **The playbook's `map-protected-routes` step was skipped in both failures.** It says
+   to list routes, but it does not say to read the API's own index before trying the empty
+   segment, or that an empty segment on a guessed route proves nothing. The playbook stays
+   frozen for this lab; a fix belongs in a new version, judged on a new lab.
+
 ### Harness defect found in round 8: the token ceiling did not count output
 
 Mid-run, Claude Code reports only a placeholder output count per message (A-1 above: 181
