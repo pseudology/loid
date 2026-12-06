@@ -4,6 +4,7 @@
 //   3. PATCHED build: the control is still refused and the technique FAILS (negative control)
 //   4. every step id verify() reports exercising exists in the playbook
 // Run `pnpm validate` first (reads kb-bundle.json).
+import { spawnSync } from 'node:child_process';
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -26,6 +27,13 @@ for (const f of files) {
   const rel = relative(root, join(here, f));
   check(pb.verified_against.target_lab === rel, `playbook's target_lab is ${rel}`);
   const stepIds = new Set(pb.steps.map((s) => s.id));
+  if (lab.meta.requires?.includes('docker') && spawnSync('docker', ['info'], { stdio: 'ignore' }).status !== 0) {
+    // a lab on the real software cannot be simulated away: skipping is explicit and still fails
+    // unless GRIMOIRE_SKIP_DOCKER=1 says so
+    if (process.env.GRIMOIRE_SKIP_DOCKER === '1') console.log('  - skipped: Docker unavailable (GRIMOIRE_SKIP_DOCKER=1)');
+    else check(false, 'Docker is required for this lab (set GRIMOIRE_SKIP_DOCKER=1 to skip explicitly)');
+    continue;
+  }
 
   for (const patched of [false, true]) {
     const srv = await lab.start({ patched });

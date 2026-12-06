@@ -177,6 +177,7 @@ for (const [id, signals] of [
   ['oauth-redirect-uri-parser-differential', ['auth.oauth.present', 'auth.oauth.redirect_uri_user_controlled']],
   ['oauth-pkce-downgrade', ['auth.oauth.present', 'auth.oauth.pkce_supported']],
   ['graphql-relay-node-authz-bypass', ['api.graphql.endpoint.present', 'api.graphql.relay_node']],
+  ['traefik-sanitizepath-dot-segment-param-bypass', ['web.response.fingerprint.traefik', 'access_control.function_level.enforced_at_edge']],
 ] as const) {
   const r = kbMatchSurface(bundle, [...signals]);
   check(r.rows.some((x) => x.id === id && x.confidence === 'high'), `${id}: its signals give a high-confidence full match (lab_verified)`);
@@ -200,6 +201,15 @@ const relayRaw = kbMatchSurface(bundle, [], 10, {
   body: '{"data":{"__schema":{"queryType":{"name":"Query"},"types":[{"kind":"OBJECT","name":"Query"},{"kind":"INTERFACE","name":"Node"}]}}}',
 });
 check(relayRaw.rows.some((r) => r.id === 'graphql-relay-node-authz-bypass'), 'an introspection result with the Node interface → graphql-relay-node-authz-bypass (full match)');
+
+// Traefik's basicAuth challenge (as the reference lab returns it) surfaces the advisory playbook
+const traefikRaw = kbMatchSurface(bundle, [], 10, { status: 401, headers: { 'WWW-Authenticate': 'Basic realm="traefik"' }, body: '401 Unauthorized\n' });
+check(
+  traefikRaw.extracted_signals?.some((e) => e.signal === 'web.response.fingerprint.traefik') === true &&
+    traefikRaw.partial_matches.some((p) => p.id === 'traefik-sanitizepath-dot-segment-param-bypass' && p.missing_signals.includes('access_control.function_level.enforced_at_edge')),
+  'a Traefik basicAuth 401 → traefik fingerprint and the Traefik advisory playbook as a partial',
+);
+check(sigs({ status: 401, headers: { 'www-authenticate': 'Basic realm="Restricted"' } }).length === 0, 'a basicAuth challenge with another realm extracts nothing');
 
 // validation: no rule can emit an unregistered signal, and regexes must compile
 const leaves = new Set(['web.response.fingerprint.fastify']);

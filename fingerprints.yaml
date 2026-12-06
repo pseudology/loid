@@ -119,6 +119,13 @@ rules:
       body: '^(no healthy upstream|upstream connect error or disconnect/reset before headers|RBAC: access denied)'
     emits: [web.response.fingerprint.envoy, web.proxy.present]
     confidence: high
+  - id: traefik-auth-realm
+    description: Traefik's basicAuth / digestAuth middleware challenge with its default realm.
+    match:
+      status: 401
+      headers: { www-authenticate: '^(Basic|Digest) realm="traefik"' }
+    emits: [web.response.fingerprint.traefik, web.proxy.present]
+    confidence: high
   - id: tomcat-error-report
     description: Apache Tomcat's default HTML error report.
     match:
