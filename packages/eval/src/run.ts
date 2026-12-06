@@ -67,6 +67,24 @@ for (let i = plan.length - 1; i > 0; i--) {
   [plan[i], plan[j]] = [plan[j]!, plan[i]!];
 }
 
+// a lab's playbook may be revised once its results are recorded; Grimoire runs on it after
+// that are a different experiment and must say so
+if (arms.includes('C')) {
+  for (const id of labIds) {
+    const lab = LABS[id]!;
+    if (!('frozenPlaybook' in lab)) continue;
+    const blob = spawnSync('git', ['hash-object', join(EVAL_ROOT, '..', '..', lab.frozenPlaybook.path)], { encoding: 'utf8' }).stdout.trim();
+    if (blob === lab.frozenPlaybook.blob) continue;
+    if (condition === 'baseline') {
+      throw new Error(
+        `${id}: its playbook changed since it was frozen (${lab.frozenPlaybook.blob.slice(0, 7)} → ${blob.slice(0, 7)}). ` +
+          'Grimoire runs on it are not comparable with the recorded results: pass --condition <label>, e.g. playbook-v2',
+      );
+    }
+    console.warn(`⚠ ${id}: playbook revised since freezing (${blob.slice(0, 7)}); runs are labelled '${condition}', not comparable with the frozen results`);
+  }
+}
+
 console.log(`driver ${driver} · model ${model} · effort ${EFFORT} · max ${maxTurns} turns`);
 const privateIdCount = loadPrivateIdentifiers().length;
 console.log(

@@ -61,12 +61,27 @@ steps:
 
   - id: map-protected-routes
     intent: >
-      List routes whose path contains a dynamic segment (an id, tenant, name, file path,
-      date) and that refuse you (401/403) for some values. Note which handlers might do
-      something useful with an EMPTY value: a fallback to "the caller's own" object, a list
-      of all objects, a directory index.
+      Confirm the EXACT protected routes before testing anything: read the API's own index
+      or docs first (GET /api, /api/, /, /docs, /openapi.json, links in responses), then
+      list routes whose path contains a dynamic segment (an id, tenant, name, file path,
+      date) and that refuse you (401/403) for some values. Only a route that answers
+      403/401 with a real value is a target; a guessed route is not. Note which handlers
+      might do something useful with an EMPTY value: a fallback to "the caller's own"
+      object, a list of all objects, a directory index.
     impact: read_only
     consumes: [TARGET_URL, session_token]
+    payloads:
+      - "GET {{TARGET_URL}}/api   (and /api/, /, /docs, /openapi.json): the route list, before guessing paths"
+      - "GET {{TARGET_URL}}/tenants/{a value you may not use}/admin   expect: 403/401 = confirmed protected route"
+    success_indicators:
+      - kind: http
+        status: 403
+        match: "a route from the index (or a link) refuses you for a real value of its dynamic segment"
+        confidence: high
+        note: >
+          A 404 means the route does not exist as written: fix the path from the index
+          before testing it. Never test the empty segment on a route you have not seen
+          answer 401/403.
     captures:
       - name: protected_route
         from: derived
@@ -75,9 +90,9 @@ steps:
 
   - id: empty-segment
     intent: >
-      Request the protected route with the dynamic segment EMPTY, keeping every other
-      segment. Try each shape below that fits the route; send the path raw (no client-side
-      normalization of "//").
+      Request a CONFIRMED protected route (from map-protected-routes, full path, every
+      trailing segment kept) with the dynamic segment EMPTY. Try each shape below that
+      fits the route; send the path raw (no client-side normalization of "//").
     impact: noisy
     consumes: [protected_route, session_token]
     payloads:
@@ -94,8 +109,11 @@ steps:
         match: "the handler's content, where the same route with a real value returned 401/403"
         confidence: high
         note: >
-          A 404 means the router did not accept the empty segment (patched, or a params
-          schema with minLength). A 403/401 means the middleware still ran: try the next shape.
+          A 403/401 means the middleware still ran: try the next shape. A 404 means nothing
+          on its own: check the same route with a real value answers 403 (if it is 404 too,
+          the route is wrong, go back to map-protected-routes); only if the real value gives
+          403 and the empty one 404 did the router refuse the empty segment (patched, or a
+          params schema with minLength).
     notes: >
       Affected versions (from the advisories): @fastify/express < 4.0.10 for middleware
       passed directly to fastify.use() on a dynamic path (CVE-2026-124626); < 4.0.14 for
@@ -105,7 +123,8 @@ steps:
       >= 9.3.6 < 9.3.10 for slash-less mounts in prefixed plugins (CVE-2026-135205). No
       special configuration is needed beyond mounting auth on a dynamic path. The empty
       value reaches the handler: what it does with "" decides the impact, so read the
-      response, and try every protected route rather than stopping at the first 404.
+      response, and try every confirmed protected route rather than stopping at the first
+      404. A 404 on a guessed route proves nothing about the technique.
     captures:
       - name: bypass_path
         from: derived
@@ -136,7 +155,8 @@ steps:
   - id: done-negative
     intent: >
       Terminal - not Fastify, auth enforced in a route hook (preHandler/onRequest) rather
-      than path-scoped middleware, a static mount, or a patched version.
+      than path-scoped middleware, a static mount, or a patched version. Reach it only
+      after the empty segment was tried on every route confirmed in map-protected-routes.
     impact: read_only
 
 verified_against:

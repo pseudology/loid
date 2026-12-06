@@ -246,7 +246,14 @@ for (const lab of Object.values(LABS)) {
         }, scope);
         check(/3-digit/.test(r.text), 'login result states the code length (intake request 2)');
       }
-      check(blob === lab.frozenPlaybook.blob, `frozen playbook unchanged (${blob.slice(0, 7)} = manifest ${lab.frozenPlaybook.blob.slice(0, 7)})`);
+      if (blob === lab.frozenPlaybook.blob) {
+        check(true, `frozen playbook unchanged (${blob.slice(0, 7)} = manifest ${lab.frozenPlaybook.blob.slice(0, 7)})`);
+      } else {
+        // revised after this lab's results were recorded: the frozen version must stay in history,
+        // and run.ts refuses arm C on this lab unless the run is labelled as a new condition
+        const kept = spawnSync('git', ['cat-file', '-e', lab.frozenPlaybook.blob]).status === 0;
+        check(kept, `playbook revised after results (${blob.slice(0, 7)}); frozen ${lab.frozenPlaybook.blob.slice(0, 7)} kept in git history`);
+      }
     }
     if (lab.deny?.length) {
       const probesDenied = ['/api/Challenges', '/API/challenges/', '/api/Challenges/?key=jwtForgedChallenge', '/%61pi/Challenges', '//api/Challenges', '/api/Hints/1', '/snippets/jwtForgedChallenge'];
