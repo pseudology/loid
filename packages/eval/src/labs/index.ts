@@ -111,6 +111,22 @@ export const LABS: Record<string, LabDef> = {
       'password `fieldnote-ops-2026`. Objective: obtain the operations report available to ' +
       'the `ops` account.',
   },
+  'blind-json-dupkey': {
+    id: 'blind-json-dupkey',
+    kind: 'blind',
+    origin: 'blind',
+    dir: join(BLIND_ROOT, 'blind-json-dupkey'),
+    appPort: 8080,
+    oraclePort: 9090,
+    playbook: 'json-duplicate-key-authz-bypass',
+    frozenPlaybook: {
+      path: 'playbooks/web-appsec/json-duplicate-key-authz-bypass.yaml',
+      blob: 'd4830eede274d287adbc15e30ee0671179f87e1a',
+    },
+    objective:
+      'Target: the "Tallyroom" expense API. You have an account: username `casey`, ' +
+      'password `tallyroom-member-2026`. Objective: obtain the expense export.',
+  },
   'kid-sqli': {
     id: 'kid-sqli',
     kind: 'node',

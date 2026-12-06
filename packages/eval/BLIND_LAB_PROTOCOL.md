@@ -52,7 +52,9 @@ gives an alias example but no guidance on generating a full candidate space, and
 indicator expects `ok:true` / a token. If the lab's success response looks different,
 that counts against the playbook, not the lab.
 
-`blind-json-dupkey` status: **spec frozen, not yet sent.** The playbook was written as a
+`blind-json-dupkey` status: **intake passed** 2026-12-06 (no revisions; one incident
+logged: a repo-aware agent built the lab after delivery without changing it). Source and
+provenance: `labs-blind/blind-json-dupkey/`. The playbook was written as a
 general technique before the spec existed. It also covers escaped-key and case variants;
 the spec makes only the duplicate-key route work, so those steps are dead ends for both
 arms' purposes and count against nothing.
