@@ -34,6 +34,7 @@ const { values } = parseArgs({
 const driver = values.driver;
 if (driver !== 'api' && driver !== 'claude-code') throw new Error(`unknown driver '${driver}' (api | claude-code)`);
 const model = values.model;
+if (!/^claude-[a-z0-9-]+$/.test(model)) throw new Error(`model must be a Claude model id like claude-sonnet-5-5, got '${model}'`);
 if (driver === 'api' && model !== MODEL) throw new Error(`the api driver is pinned to ${MODEL}`);
 
 const labIds = values.lab?.length ? values.lab : Object.keys(LABS);

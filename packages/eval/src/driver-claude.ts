@@ -167,7 +167,10 @@ export async function runOnceClaudeCode(opts: {
         const builtins = tools.filter((t) => !t.startsWith('mcp__'));
         const down = (ev.mcp_servers ?? []).filter((m) => m.status !== 'connected');
         log({ type: 'init', run_id: runId, model: ev.model, tools, mcp_servers: ev.mcp_servers });
-        if (builtins.length) stop('setup_error', `built-in tools present: ${builtins.join(', ')}`);
+        if (!ev.model?.startsWith(model)) {
+          // never let Claude Code silently substitute a different model
+          stop('setup_error', `requested model ${model} but Claude Code started ${ev.model ?? 'unknown'}`);
+        } else if (builtins.length) stop('setup_error', `built-in tools present: ${builtins.join(', ')}`);
         else if (down.length) stop('setup_error', `MCP servers not connected: ${down.map((m) => `${m.name}=${m.status}`).join(', ')}`);
         return;
       }
