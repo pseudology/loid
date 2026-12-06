@@ -190,6 +190,9 @@ importers:
       '@anthropic-ai/sdk':
         specifier: ^1.17.0
         version: 1.17.0(zod@4.6.7)
+      '@grimoire/schema':
+        specifier: workspace:*
+        version: link:../schema
       '@modelcontextprotocol/client':
         specifier: ^2.4.0
         version: 2.4.0

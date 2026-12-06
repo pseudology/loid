@@ -87,6 +87,12 @@ signals:
   web.request.server_side_fetch_suspected: Input appears to trigger a server-side fetch.
   web.response.no_reflection: The response reveals nothing about the processed input (blind).
   web.response.verbose_error: Errors leak stack traces, queries, or internal paths.
+  web.response.fingerprint.express: Responses identify Express (e.g. the HTML 404 "Cannot GET /x" or X-Powered-By Express).
+  web.response.fingerprint.werkzeug: Responses identify the Werkzeug server (Flask), e.g. its Server header.
+  web.response.fingerprint.spring_boot: Responses identify Spring Boot (Whitelabel error page or its default JSON error body).
+  web.response.fingerprint.aspnet: Responses identify ASP.NET (X-Powered-By or X-AspNet-Version).
+  web.response.fingerprint.php: Responses identify PHP (X-Powered-By PHP/x).
+  web.response.fingerprint.nextjs: Responses identify Next.js (X-Powered-By Next.js).
   web.response.fingerprint.fastify: Responses identify Fastify (e.g. a JSON 404 {"message":"Route GET:/x not found","error":"Not Found","statusCode":404}).
 
   # ---- cloud -------------------------------------------------------------

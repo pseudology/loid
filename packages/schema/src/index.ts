@@ -403,4 +403,9 @@ export interface KbBundle {
   generated_at: string;
   count: number;
   playbooks: Playbook[];
+  /** passive fingerprint rules (fingerprints.yaml), validated against signals.yaml */
+  fingerprints?: FingerprintRule[];
 }
+
+export * from './fingerprint.ts';
+import type { FingerprintRule } from './fingerprint.ts';

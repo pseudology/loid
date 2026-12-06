@@ -60,6 +60,10 @@ export interface RunSummary {
   outcome: Outcome;
   /** model responses (one per Messages API response / distinct assistant message id) */
   turns: number;
+  /** experimental condition label (--condition), e.g. "baseline" or "fingerprints-v1" */
+  condition?: string;
+  /** code version the run used (git short sha, "-dirty" if uncommitted changes) */
+  git_commit?: string;
   /** claude-code driver only: Claude Code's own num_turns (a different unit; informational) */
   cc_num_turns?: number;
   /** all input tokens processed (uncached + cache writes + cache reads) */

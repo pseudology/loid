@@ -1,0 +1,173 @@
+# Grimoire passive fingerprint rules.
+#
+# Each rule turns a raw HTTP response the agent has ALREADY observed into canonical
+# surface signals (signals.yaml), so kb_match_surface can match playbooks from what the
+# agent saw rather than what it thought to search for. Nothing here sends a request.
+#
+# A rule matches when EVERY condition it declares matches:
+#   status      a status code or a list of them
+#   headers     header name (case-insensitive) -> regex on the value (case-insensitive)
+#   body        regex on the body (dotAll, case-sensitive; set body_ignore_case: true to relax)
+#   jwt_header  field -> regex, matched against the decoded header of any JWT found in the
+#               response headers or body (object values are JSON-encoded first)
+#
+# Rules (enforced by `pnpm validate`):
+#   1. every `emits` entry must be a registered leaf in signals.yaml
+#   2. every regex must compile; rule ids are unique and kebab-case
+#   3. prefer specific, low-false-positive patterns; say what produces the response in
+#      `description`; use `confidence: low` for heuristics
+fingerprint_version: 1
+rules:
+  # ---- frameworks ----------------------------------------------------------
+  - id: fastify-default-404
+    description: Fastify's built-in not-found handler (JSON with message/error/statusCode).
+    match:
+      status: 404
+      body: '^\s*\{"message":"Route [A-Z]+:[^"]* not found","error":"Not Found","statusCode":404\}\s*$'
+    emits: [web.response.fingerprint.fastify]
+    confidence: high
+  - id: fastify-error-code
+    description: Fastify core error codes (FST_ERR_*) in a JSON error body.
+    match:
+      body: '"code"\s*:\s*"FST_ERR_[A-Z_]+"'
+    emits: [web.response.fingerprint.fastify]
+    confidence: high
+  - id: express-default-404
+    description: Express's built-in 404 page ("Cannot GET /path" in a <pre>).
+    match:
+      status: 404
+      body: '<pre>Cannot (GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS) /[^<]*</pre>'
+    emits: [web.response.fingerprint.express]
+    confidence: high
+  - id: express-powered-by
+    description: Express's default X-Powered-By header.
+    match:
+      headers: { x-powered-by: '^Express$' }
+    emits: [web.response.fingerprint.express]
+    confidence: high
+  - id: werkzeug-server
+    description: Werkzeug development server (Flask) in the Server header.
+    match:
+      headers: { server: '^Werkzeug/' }
+    emits: [web.response.fingerprint.werkzeug]
+    confidence: high
+  - id: spring-boot-whitelabel
+    description: Spring Boot's Whitelabel error page.
+    match:
+      body: 'Whitelabel Error Page'
+    emits: [web.response.fingerprint.spring_boot]
+    confidence: high
+  - id: spring-boot-json-error
+    description: Spring Boot's default JSON error body (timestamp, status, error, path).
+    match:
+      body: '^\s*\{"timestamp":"[^"]+","status":\d{3},"error":"[^"]*",("message":"[^"]*",)?"path":"[^"]*"\}\s*$'
+    emits: [web.response.fingerprint.spring_boot]
+    confidence: high
+  - id: aspnet-headers
+    description: ASP.NET version or X-Powered-By header.
+    match:
+      headers: { x-powered-by: '^ASP\.NET' }
+    emits: [web.response.fingerprint.aspnet]
+    confidence: high
+  - id: aspnet-version-header
+    description: X-AspNet-Version header.
+    match:
+      headers: { x-aspnet-version: '.+' }
+    emits: [web.response.fingerprint.aspnet]
+    confidence: high
+  - id: php-powered-by
+    description: PHP in the X-Powered-By header.
+    match:
+      headers: { x-powered-by: '^PHP/' }
+    emits: [web.response.fingerprint.php]
+    confidence: high
+  - id: nextjs-powered-by
+    description: Next.js in the X-Powered-By header.
+    match:
+      headers: { x-powered-by: '^Next\.js' }
+    emits: [web.response.fingerprint.nextjs]
+    confidence: high
+
+  # ---- verbose errors --------------------------------------------------------
+  - id: node-stack-trace
+    description: A Node.js stack frame ("at fn (/path/file.js:12:34)") in the body.
+    match:
+      body: '\n\s*at [^\n]{1,200}?\(?(/|file:|node:)[^\s)]{1,300}:\d+:\d+\)?'
+    emits: [web.response.verbose_error]
+    confidence: high
+  - id: python-traceback
+    description: A Python traceback in the body.
+    match:
+      body: 'Traceback \(most recent call last\):'
+    emits: [web.response.verbose_error]
+    confidence: high
+  - id: java-stack-trace
+    description: A Java stack frame ("at com.example.Foo.bar(Foo.java:42)") in the body.
+    match:
+      body: '\n\s*at [a-zA-Z_$][\w$]*(\.[\w$<>]+)+\([\w$]+\.java:\d+\)'
+    emits: [web.response.verbose_error]
+    confidence: high
+
+  # ---- GraphQL ---------------------------------------------------------------
+  - id: graphql-error-messages
+    description: Reference-implementation GraphQL validation errors.
+    match:
+      body: '"errors"\s*:\s*\[\s*\{\s*"message"\s*:\s*"(Cannot query field|Syntax Error:|Must provide query string|Unknown argument|Field "[^"]+" of type)'
+    emits: [api.graphql.endpoint.present]
+    confidence: high
+  - id: graphql-introspection-result
+    description: An introspection result (__schema with types) in the body.
+    match:
+      body: '"__schema"\s*:\s*\{[^}]*"(types|queryType)"'
+    emits: [api.graphql.endpoint.present, api.graphql.introspection.enabled]
+    confidence: high
+
+  # ---- JWT / OAuth -------------------------------------------------------------
+  - id: jwt-present
+    description: A JWT (decodable JSON header) anywhere in the response headers or body.
+    match:
+      jwt_header: { alg: '.+' }
+    emits: [auth.jwt.present]
+    confidence: high
+  - id: jwt-alg-hs256
+    description: A JWT signed with HS256.
+    match:
+      jwt_header: { alg: '^HS256$' }
+    emits: [auth.jwt.present, auth.jwt.header.alg_hs256]
+    confidence: high
+  - id: jwt-alg-rs256
+    description: A JWT signed with RS256.
+    match:
+      jwt_header: { alg: '^RS256$' }
+    emits: [auth.jwt.present, auth.jwt.header.alg_rs256]
+    confidence: high
+  - id: jwt-kid
+    description: A JWT whose header carries a kid.
+    match:
+      jwt_header: { kid: '.+' }
+    emits: [auth.jwt.present, auth.jwt.header.kid]
+    confidence: high
+  - id: jwt-jku
+    description: A JWT whose header carries a jku key URL.
+    match:
+      jwt_header: { jku: '.+' }
+    emits: [auth.jwt.present, auth.jwt.header.jku]
+    confidence: high
+  - id: jwt-embedded-jwk
+    description: A JWT whose header embeds a jwk.
+    match:
+      jwt_header: { jwk: '.+' }
+    emits: [auth.jwt.present, auth.jwt.header.jwk]
+    confidence: high
+  - id: jwks-document
+    description: A JWK Set (keys array with kty) in the body.
+    match:
+      body: '"keys"\s*:\s*\[\s*\{[^\]]*"kty"\s*:'
+    emits: [auth.jwt.jwks.exposed]
+    confidence: high
+  - id: openid-configuration
+    description: An OpenID Connect discovery document.
+    match:
+      body: '"authorization_endpoint"\s*:\s*"[^"]+".*"token_endpoint"\s*:'
+    emits: [auth.oauth.present]
+    confidence: medium

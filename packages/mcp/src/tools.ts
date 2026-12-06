@@ -2,7 +2,7 @@
  * Pure tool logic (no MCP import) so it can be unit-tested and size-measured
  * directly by the dogfood harness. The stdio server is a thin wrapper.
  */
-import type { KbBundle, Playbook, Step } from '@grimoire/schema';
+import { extractSignals, type ExtractedSignal, type KbBundle, type Playbook, type RawResponse, type Step } from '@grimoire/schema';
 
 export type Confidence = 'high' | 'medium' | 'low';
 export type Format = 'preconditions_only' | 'outline' | 'payloads_only' | 'full';
@@ -127,6 +127,8 @@ export interface MatchResult {
   rows: PointerRow[];
   /** candidates with at least one required signal observed or hinted; NOT yet applicable */
   partial_matches: PartialRow[];
+  /** signals extracted passively from raw_response by fingerprint rules (when one was given) */
+  extracted_signals?: ExtractedSignal[];
 }
 
 const MAX_PARTIAL = 5;
@@ -140,8 +142,15 @@ const MAX_PARTIAL = 5;
  * `missing_signals` to probe next, so an agent can tell applicable from adjacent.
  * Confidence: a full match is `high` when lab_verified, else `medium`; partials are `low`.
  */
-export function kbMatchSurface(bundle: KbBundle, signals: string[], limit = 10): MatchResult {
-  const observed = signals.map((s) => s.trim()).filter(Boolean);
+export function kbMatchSurface(
+  bundle: KbBundle,
+  signals: string[] = [],
+  limit = 10,
+  rawResponse?: RawResponse,
+): MatchResult {
+  // passive fingerprinting: signals the agent did not name but its observed response shows
+  const extracted = rawResponse ? extractSignals(bundle.fingerprints ?? [], rawResponse) : undefined;
+  const observed = [...new Set([...signals, ...(extracted ?? []).map((e) => e.signal)].map((s) => s.trim()).filter(Boolean))];
 
   interface Scored {
     pb: Playbook;
@@ -221,6 +230,7 @@ export function kbMatchSurface(bundle: KbBundle, signals: string[], limit = 10):
       : {}),
     rows: full.map((s) => row(s, s.verified ? 'high' : 'medium')),
     partial_matches: partial.map((s) => ({ ...row(s, 'low'), missing_signals: [...s.related, ...s.missing] })),
+    ...(extracted ? { extracted_signals: extracted } : {}),
   };
 }
 

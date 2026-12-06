@@ -11,7 +11,8 @@ import { fileURLToPath } from 'node:url';
 import { load as loadYaml } from 'js-yaml';
 import { z } from 'zod';
 import { PlaybookSchema, SCHEMA_VERSION, type KbBundle, type Playbook } from './index.ts';
-import { RegistrySchema, checkRegistry, checkPlaybookSignals, type Registry } from './registry.ts';
+import { RegistrySchema, checkRegistry, checkPlaybookSignals, suggest, type Registry } from './registry.ts';
+import { FingerprintFileSchema, checkFingerprints, type FingerprintRule } from './fingerprint.ts';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 // packages/schema/src -> repo root
@@ -20,6 +21,36 @@ const PLAYBOOK_DIR = join(REPO_ROOT, 'playbooks');
 const OUT_ROOT = join(REPO_ROOT, 'kb-bundle.json');
 const OUT_VIEWER = join(REPO_ROOT, 'packages', 'viewer', 'public', 'kb-bundle.json');
 const REGISTRY_PATH = join(REPO_ROOT, 'signals.yaml');
+const FINGERPRINTS_PATH = join(REPO_ROOT, 'fingerprints.yaml');
+
+/** fingerprints.yaml: schema, regexes, and every emitted signal a registered leaf. */
+function loadFingerprints(registry: Registry): FingerprintRule[] {
+  let raw: unknown;
+  try {
+    raw = loadYaml(readFileSync(FINGERPRINTS_PATH, 'utf8'));
+  } catch (err) {
+    console.error(`✖ fingerprints.yaml: ${(err as Error).message}`);
+    process.exit(1);
+  }
+  const parsed = FingerprintFileSchema.safeParse(raw);
+  if (!parsed.success) {
+    console.error('✖ fingerprints.yaml is malformed');
+    console.error(z.prettifyError(parsed.error).replace(/^/gm, '  '));
+    process.exit(1);
+  }
+  const errors = checkFingerprints(
+    parsed.data.rules,
+    new Set(Object.keys(registry.signals)),
+    (sig) => suggest(sig, registry).message,
+  );
+  if (errors.length > 0) {
+    console.error('');
+    for (const e of errors) console.error(`✖ fingerprints.yaml: ${e}`);
+    console.error(`\n${errors.length} fingerprint error(s) — bundle NOT written.`);
+    process.exit(1);
+  }
+  return parsed.data.rules;
+}
 
 function loadRegistry(): Registry {
   let raw: unknown;
@@ -211,11 +242,16 @@ function main(): void {
     `✓ signals: ${sig.used} in use / ${Object.keys(registry.signals).length} registered (${sig.unused.length} seeded, not yet used)`,
   );
 
+  const fingerprints = loadFingerprints(registry);
+  const emitted = new Set(fingerprints.flatMap((r) => r.emits));
+  console.log(`✓ fingerprints: ${fingerprints.length} rules emitting ${emitted.size} registered signals`);
+
   const bundle: KbBundle = {
     schema_version: SCHEMA_VERSION,
     generated_at: new Date().toISOString(),
     count: playbooks.length,
     playbooks: playbooks.sort((a, b) => a.id.localeCompare(b.id)),
+    fingerprints,
   };
   const json = `${JSON.stringify(bundle, null, 2)}\n`;
 

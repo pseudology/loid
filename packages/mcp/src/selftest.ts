@@ -6,7 +6,7 @@
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { PlaybookSchema, SCHEMA_VERSION, type KbBundle } from '@grimoire/schema';
+import { PlaybookSchema, SCHEMA_VERSION, checkFingerprints, extractSignals, type FingerprintRule, type KbBundle } from '@grimoire/schema';
 import { kbGetPlaybook, kbMatchSurface } from './tools.ts';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
@@ -104,6 +104,44 @@ check(ns.matched === 0 && ns.partial_matches.length > 0, 'a namespace alone conf
 check(ns.partial_matches.every((p) => p.confidence === 'low'), 'partial matches are low confidence');
 const none = kbMatchSurface(bundle, ['cloud.iam.role_assumable']);
 check(none.matched === 0 && none.partial_matches.length === 0 && /no matching/.test(none.message ?? ''), 'unrelated signal → explicit no-match');
+
+// ── passive fingerprints → signals ─────────────────────────────────────────
+console.log('\n== fingerprints');
+const rules = bundle.fingerprints ?? [];
+check(rules.length >= 20, `bundle carries the fingerprint rules (${rules.length})`);
+const sigs = (raw: Parameters<typeof extractSignals>[1]) => extractSignals(rules, raw).map((e) => e.signal);
+const fastify404 = { status: 404, headers: { 'content-type': 'application/json; charset=utf-8' }, body: '{"message":"Route GET:/nope not found","error":"Not Found","statusCode":404}' };
+check(sigs(fastify404).includes('web.response.fingerprint.fastify'), "Fastify's default 404 → web.response.fingerprint.fastify");
+check(!sigs({ ...fastify404, status: 200 }).includes('web.response.fingerprint.fastify'), 'the same body with status 200 does not fire (status is part of the rule)');
+check(sigs({ status: 404, body: '{"error":"not found"}' }).length === 0, 'a generic JSON 404 extracts nothing');
+check(sigs({ status: 404, body: '<!DOCTYPE html><html><body><pre>Cannot GET /x</pre></body></html>' }).includes('web.response.fingerprint.express'), 'Express\'s HTML 404 → express');
+check(sigs({ headers: { 'X-Powered-By': 'Express' } }).includes('web.response.fingerprint.express'), 'header names are case-insensitive (X-Powered-By: Express)');
+const jwtHdr = Buffer.from(JSON.stringify({ alg: 'HS256', typ: 'JWT', kid: 'key-1' })).toString('base64url');
+const jwtBody = `{"access_token":"${jwtHdr}.${Buffer.from('{"sub":"a"}').toString('base64url')}.c2ln"}`;
+const jwtSigs = sigs({ status: 200, body: jwtBody });
+check(['auth.jwt.present', 'auth.jwt.header.alg_hs256', 'auth.jwt.header.kid'].every((x) => jwtSigs.includes(x)) && !jwtSigs.includes('auth.jwt.header.alg_rs256'), 'a JWT in a login body → present, alg_hs256, kid (decoded header, not RS256)');
+check(sigs({ headers: { 'set-cookie': `session=${jwtHdr}.e30.x; HttpOnly` } }).includes('auth.jwt.present'), 'a JWT in a Set-Cookie header is found too');
+const gq = sigs({ status: 200, body: '{"data":{"__schema":{"queryType":{"name":"Query"},"types":[]}}}' });
+check(gq.includes('api.graphql.introspection.enabled') && gq.includes('api.graphql.endpoint.present'), 'an introspection result → graphql endpoint + introspection');
+check(sigs({ status: 500, body: 'Error: boom\n    at handler (/app/src/server.js:41:13)' }).includes('web.response.verbose_error'), 'a Node stack frame → verbose_error');
+
+// kb_match_surface merges extracted and supplied signals and reports what fired
+const viaRaw = kbMatchSurface(bundle, ['access_control.function_level.scoped_by_path_param'], 10, fastify404);
+check(viaRaw.rows[0]?.id === 'fastify-middleware-empty-segment-bypass', 'raw 404 + one supplied signal → full match on the Fastify playbook');
+check(viaRaw.extracted_signals?.some((e) => e.signal === 'web.response.fingerprint.fastify' && e.rule === 'fastify-default-404') === true, 'extracted_signals names the signal and the rule that fired');
+const rawOnly = kbMatchSurface(bundle, [], 10, fastify404);
+const fp = rawOnly.partial_matches.find((p) => p.id === 'fastify-middleware-empty-segment-bypass');
+check(rawOnly.matched === 0 && fp?.missing_signals.includes('access_control.function_level.scoped_by_path_param') === true, 'raw 404 alone → a partial match naming the signal still to confirm');
+check(kbMatchSurface(bundle, ['auth.jwt.present']).extracted_signals === undefined, 'no raw_response → no extracted_signals field');
+
+// validation: no rule can emit an unregistered signal, and regexes must compile
+const leaves = new Set(['web.response.fingerprint.fastify']);
+const rule = (r: Partial<FingerprintRule>): FingerprintRule => ({ id: 'probe', description: 'd', match: { body: 'x' }, emits: ['web.response.fingerprint.fastify'], confidence: 'high', ...r });
+check(checkFingerprints([rule({})], leaves).length === 0, 'a well-formed rule passes validation');
+check(checkFingerprints([rule({ emits: ['web.response.fingerprint.nope'] })], leaves).some((e) => /emits 'web.response.fingerprint.nope'/.test(e)), 'rejects a rule emitting an unregistered signal');
+check(checkFingerprints([rule({ emits: ['web.response.fingerprint'] })], leaves).length > 0, 'rejects a rule emitting a namespace instead of a leaf');
+check(checkFingerprints([rule({ match: { body: '(unclosed' } })], leaves).some((e) => /invalid regex in body/.test(e)), 'rejects a regex that does not compile');
+check(checkFingerprints([rule({}), rule({})], leaves).some((e) => /duplicate rule id/.test(e)), 'rejects duplicate rule ids');
 
 // ── payloads_only keeps the verification contract ───────────────────────────
 console.log('\n== payloads_only');

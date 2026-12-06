@@ -10,6 +10,7 @@
     "eval": "tsx src/run.ts"
   },
   "dependencies": {
+    "@grimoire/schema": "workspace:*",
     "@anthropic-ai/sdk": "^1.17.0",
     "@modelcontextprotocol/client": "^2.4.0",
     "@modelcontextprotocol/server": "^2.4.0",

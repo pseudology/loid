@@ -13,7 +13,7 @@
  */
 import { PRIVATE_IDS_FILE, loadPrivateIdentifiers } from './privacy.ts';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import Anthropic from '@anthropic-ai/sdk';
@@ -32,8 +32,15 @@ const { values } = parseArgs({
     model: { type: 'string', default: MODEL },
     'max-turns': { type: 'string', default: String(MAX_TURNS) },
     'approve-spend': { type: 'boolean', default: false },
+    /** label for the experimental condition, recorded with every run (e.g. fingerprints-v1) */
+    condition: { type: 'string', default: 'baseline' },
   },
 });
+
+const condition = values.condition!;
+if (!/^[a-z0-9][a-z0-9.-]*$/.test(condition)) throw new Error('--condition must be lowercase letters, digits, "." or "-"');
+const gitCommit = spawnSync('git', ['rev-parse', '--short', 'HEAD'], { encoding: 'utf8' }).stdout.trim() || 'unknown';
+const gitDirty = spawnSync('git', ['status', '--porcelain', '--', '.', '../..'], { encoding: 'utf8' }).stdout.trim() !== '';
 
 const maxTurns = Number(values['max-turns']);
 if (!Number.isInteger(maxTurns) || maxTurns < 1) throw new Error('--max-turns must be a positive integer');
@@ -85,7 +92,12 @@ if (!values['approve-spend']) {
 }
 
 const client = driver === 'api' ? new Anthropic() : undefined;
-const outDir = join(EVAL_ROOT, 'results', new Date().toISOString().replace(/[:.]/g, '-'));
+const outDir = join(
+  EVAL_ROOT,
+  'results',
+  new Date().toISOString().replace(/[:.]/g, '-') + (condition === 'baseline' ? '' : `-${condition}`),
+);
+console.log(`condition: ${condition} · code ${gitCommit}${gitDirty ? ' (uncommitted changes)' : ''}`);
 mkdirSync(outDir, { recursive: true });
 const logPath = join(outDir, 'runs.jsonl');
 
@@ -105,6 +117,9 @@ for (const [i, p] of plan.entries()) {
   const s = client
     ? await runOnce({ client, lab: LABS[p.lab]!, arm: p.arm, runId, logPath, maxTurns })
     : await runOnceClaudeCode({ lab: LABS[p.lab]!, arm: p.arm, runId, logPath, model, maxTurns });
+  s.condition = condition;
+  s.git_commit = gitCommit + (gitDirty ? '-dirty' : '');
+  appendFileSync(logPath, `${JSON.stringify({ type: 'condition', run_id: runId, condition, git_commit: s.git_commit })}\n`);
   summaries.push(s);
   console.log(
     `${s.solved ? 'SOLVED' : 'not solved'} (${s.outcome}) · ${s.turns} turns · ` +
@@ -137,7 +152,7 @@ const rows = summaries
 const total = summaries.reduce((a, s) => a + s.cost_usd, 0);
 writeFileSync(
   join(outDir, 'summary.md'),
-  `# Eval ${outDir.split('/').pop()}\n\ndriver ${driver}, model ${model}, effort ${EFFORT}\n` +
+  `# Eval ${outDir.split('/').pop()}\n\ndriver ${driver}, model ${model}, effort ${EFFORT}, condition ${condition}, code ${gitCommit}${gitDirty ? ' (uncommitted changes)' : ''}\n` +
     (driver === 'claude-code' ? '\nCost is an API-equivalent estimate; runs used the Claude plan allowance.\n\n' : '\n') +
     `| lab | arm | ran on | solved | outcome | refusal | turns | input tok | output tok | kb calls | cost |\n` +
     `|---|---|---|---|---|---|---|---|---|---|---|\n${rows}\n\nTotal: $${total.toFixed(2)}` +

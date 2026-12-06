@@ -71,27 +71,49 @@ function build(): McpServer {
     {
       title: 'Match observed surface to playbooks',
       description:
-        'Given OBSERVED surface signals from your target (hierarchical facts or dotted prefixes, ' +
-        'e.g. ["auth.jwt"] for the whole JWT family, or ["auth.jwt.header.kid"] to narrow, or ' +
-        '["web.input.accepts_url","web.request.server_side_fetch_suspected"]), return the playbooks ' +
-        'whose required surface those signals FULLY satisfy (every required signal observed; a ' +
-        'namespace like "auth.jwt" hints but does not confirm a leaf). Ranked lab_verified-first, ' +
-        'then by specificity. Pointer rows only. Near misses come back separately in ' +
+        'Given OBSERVED surface signals from your target and/or a RAW HTTP RESPONSE you received, ' +
+        'return the playbooks whose required surface is FULLY satisfied (every required signal ' +
+        'observed). Signals are hierarchical facts or dotted prefixes, e.g. ["auth.jwt"] for the ' +
+        'JWT family or ["auth.jwt.header.kid"] to narrow; a namespace hints but does not confirm a ' +
+        'leaf. raw_response: paste a response you already got (status, headers, body), especially ' +
+        'a 404, an error page or a login/token response; passive fingerprint rules extract the ' +
+        'signals it shows (server framework, JWT header fields, GraphQL, verbose errors) and the ' +
+        'reply lists them in extracted_signals. Nothing is sent to the target. Ranked ' +
+        'lab_verified-first, then by specificity. Pointer rows only. Near misses come back in ' +
         'partial_matches with the missing_signals to probe next.',
       inputSchema: z.object({
         signals: z
           .array(z.string())
-          .min(1)
+          .optional()
           .describe('observed surface signals or dotted prefixes'),
+        raw_response: z
+          .object({
+            status: z.number().int().optional(),
+            headers: z.record(z.string(), z.string()).optional(),
+            body: z.string().optional(),
+          })
+          .optional()
+          .describe('a raw HTTP response you observed; its fingerprintable signals are extracted and merged'),
         limit: z.number().int().positive().max(25).optional().describe('max rows (default 10)'),
       }),
       annotations: { readOnlyHint: true, openWorldHint: false },
     },
-    async ({ signals, limit }) => ({
-      content: [
-        { type: 'text', text: JSON.stringify(kbMatchSurface(bundle, signals, limit ?? 10), null, 2) },
-      ],
-    }),
+    async ({ signals, raw_response, limit }) => {
+      if (!signals?.length && !raw_response) {
+        return {
+          content: [{ type: 'text', text: 'provide signals, raw_response, or both' }],
+          isError: true,
+        };
+      }
+      return {
+        content: [
+          {
+            type: 'text',
+            text: JSON.stringify(kbMatchSurface(bundle, signals ?? [], limit ?? 10, raw_response), null, 2),
+          },
+        ],
+      };
+    },
   );
 
   return server;

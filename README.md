@@ -47,13 +47,15 @@ zero writes), served over stdio via `@modelcontextprotocol/server@2.x`:
   `{from, to}` pairs (this playbook's variable → the next playbook's). A handoff runs
   **after** the step's local branch for the same outcome (`after_local`) reaches a terminal
   step, which records this playbook's verdict; without `after_local`, hand off directly.
-- **`kb_match_surface(signals[], limit?)`** — signal-tree matching with the schema's AND
+- **`kb_match_surface(signals[]?, raw_response?, limit?)`** — signal-tree matching with the schema's AND
   semantics: a playbook matches only when **every** required signal is observed (equal or
   more specific). A namespace such as `["auth.jwt"]` hints but confirms no leaf. Near misses
   come back in `partial_matches`, each with the `missing_signals` to probe next. Full
   matches are `high` confidence when `lab_verified`, `medium` otherwise; partials are `low`.
   Pointer rows only (each with its `provenance`); explicit "no matching technique" when
-  nothing overlaps.
+  nothing overlaps. **`raw_response`** (`status`, `headers`, `body`): a response the agent
+  already received; passive fingerprint rules extract the signals it shows, merge them
+  with `signals`, and list them in `extracted_signals` (signal + the rule that fired).
 
 A realistic structured path (search → preconditions → payloads) is ~14% of the tokens
 of dumping all playbooks into context, and stays flat as the corpus grows.
@@ -78,6 +80,29 @@ namespace, and every leaf carries a description of the observable fact. On failu
 - **namespace used as a leaf** → lists the valid leaves under it
 - **undeclared root** → lists declared roots (never auto-registered)
 - **new leaf under a known namespace** → shows siblings for naming consistency, then the snippet
+
+### Passive fingerprints (`fingerprints.yaml`)
+
+Declarative rules that turn an observed response into registered signals, so an agent
+can match playbooks from what it saw (a Fastify 404 body, an Express `Cannot GET`, a JWT
+in a login response) rather than from what it thought to search for. Nothing is sent to
+the target. A rule matches when **all** of its conditions match:
+
+```yaml
+- id: fastify-default-404
+  description: Fastify's built-in not-found handler.
+  match:
+    status: 404                       # a code or a list
+    headers: { x-powered-by: '...' }  # name (case-insensitive) -> regex on the value
+    body: '^\s*\{"message":"Route [A-Z]+:[^"]* not found",...'   # dotAll regex
+    jwt_header: { alg: '^HS256$' }    # fields of any JWT found in the headers or body
+  emits: [web.response.fingerprint.fastify]
+  confidence: high
+```
+
+`pnpm validate` rejects a rule that emits an unregistered signal or a namespace, a regex
+that does not compile, or a duplicate id, so no fingerprint can produce a signal the
+playbooks and matcher do not know. Rules ship in `kb-bundle.json`.
 
 Conventions: `*.header.*` = directly observable header values, `*.verification.*` =
 inferred server-side behavior, `*.present` = the mechanism exists.
