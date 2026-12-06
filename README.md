@@ -38,20 +38,31 @@ zero writes), served over stdio via `@modelcontextprotocol/server@2.x`:
   (`id, title, one_line, surface_match, confidence`).
 - **`kb_get_playbook(id, format?)`** — four disclosure tiers, cheapest first:
   `preconditions_only` (~20% of full: applicability — target + surface + variable names) ·
-  `outline` (~37%: step intents + pivots, the attack shape) ·
-  `payloads_only` (~9%: payloads + dataflow; injection-risk payloads base64-fenced) ·
-  `full`.
-- **`kb_match_surface(signals[], limit?)`** — signal-tree matching. Pass observed
-  surface facts or dotted prefixes (`["auth.jwt"]` → whole JWT family;
-  `["auth.jwt.header.kid"]` → narrows). Ranked lab_verified-first then by prefix
-  specificity; pointer rows only (each with its `provenance`); explicit "no matching
-  technique" when empty.
+  `outline` (~38%: step intents + pivots, the attack shape) ·
+  `payloads_only` (~69%: everything needed to act: every step in order with payloads,
+  dataflow, success indicators, async wait cues such as an OAST callback, notes and pivots;
+  injection-risk payloads base64-fenced. Payloads never ship without their verification
+  contract) · `full` (adds descriptive metadata).
+- **Handoffs** (`next_playbooks` in `outline` / `payloads_only`): `pass_vars` is a list of
+  `{from, to}` pairs (this playbook's variable → the next playbook's). A handoff runs
+  **after** the step's local branch for the same outcome (`after_local`) reaches a terminal
+  step, which records this playbook's verdict; without `after_local`, hand off directly.
+- **`kb_match_surface(signals[], limit?)`** — signal-tree matching with the schema's AND
+  semantics: a playbook matches only when **every** required signal is observed (equal or
+  more specific). A namespace such as `["auth.jwt"]` hints but confirms no leaf. Near misses
+  come back in `partial_matches`, each with the `missing_signals` to probe next. Full
+  matches are `high` confidence when `lab_verified`, `medium` otherwise; partials are `low`.
+  Pointer rows only (each with its `provenance`); explicit "no matching technique" when
+  nothing overlaps.
 
-A realistic structured path (search → preconditions → payloads) is ~10% of the tokens
+A realistic structured path (search → preconditions → payloads) is ~14% of the tokens
 of dumping all playbooks into context, and stays flat as the corpus grows.
 
 `pnpm validate` is the gate: it fails (non-zero, bundle not written) on any schema
-violation, unknown pivot target, duplicate id, or broken **cross-playbook handoff**
+violation, unsupported `schema_version`, undeclared variable in `target.base_url_var` /
+`consumes` / `captures` / an OAST indicator, a capture into a `constant`, `lab_verified`
+without `target_lab` and `date`, unknown pivot target, duplicate id, or broken
+**cross-playbook handoff**
 (unknown `target_playbook`, or a `pass_vars` target that isn't an `external` variable
 of the destination). Cross-playbook handoff cycles are reported as warnings.
 

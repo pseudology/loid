@@ -16,6 +16,8 @@ import { z } from 'zod';
  */
 
 export const SCHEMA_VERSION = '1.1.0';
+/** schema versions this compiler accepts; anything else fails validation */
+export const SUPPORTED_SCHEMA_VERSIONS: readonly string[] = [SCHEMA_VERSION];
 
 // ---------------------------------------------------------------------------
 // Primitives
@@ -164,6 +166,9 @@ export const HandoffSchema = z.object({
 /**
  * Control-flow edges. `on_success`/`on_failure`/`on_completion` target LOCAL step
  * ids; `handoffs` target other playbooks.
+ * Precedence: a handoff on an outcome runs AFTER the local branch for that same outcome
+ * has finished (reached a terminal step, one with no pivots, which records this
+ * playbook's verdict). With no local branch for that outcome, hand off directly.
  * CACAO invariant: `on_completion` is mutually exclusive with `on_success`/`on_failure`.
  */
 export const PivotsSchema = z
@@ -249,7 +254,7 @@ export const TargetSchema = z.discriminatedUnion('kind', [
 
 export const ProvenanceSchema = z.object({
   provenance: ProvenanceEnum,
-  /** lab/target the playbook was verified against (required in spirit for lab_verified). */
+  /** lab/target the playbook was verified against. Required (with `date`) for lab_verified. */
   target_lab: z.string().optional(),
   /** for AI/MCP plays — provenance rots without a pinned model + version. */
   model: z.string().optional(),
@@ -306,6 +311,59 @@ export const PlaybookSchema = z
         message: `workflow_start '${pb.workflow_start}' is not a step id`,
         path: ['workflow_start'],
       });
+    }
+
+    // --- strict checks (fail validation; previously unchecked or warn-only) ---
+    const issue = (message: string, path: (string | number)[]) =>
+      ctx.addIssue({ code: 'custom', message, path });
+
+    if (!SUPPORTED_SCHEMA_VERSIONS.includes(pb.schema_version)) {
+      issue(
+        `unsupported schema_version '${pb.schema_version}' (supported: ${SUPPORTED_SCHEMA_VERSIONS.join(', ')})`,
+        ['schema_version'],
+      );
+    }
+
+    const vars = new Map<string, z.infer<typeof VariableSchema>>();
+    (pb.variables ?? []).forEach((v, i) => {
+      if (vars.has(v.name)) issue(`duplicate variable '${v.name}'`, ['variables', i, 'name']);
+      vars.set(v.name, v);
+    });
+
+    if (pb.target.kind === 'web' || pb.target.kind === 'api') {
+      const name = pb.target.base_url_var;
+      const v = vars.get(name);
+      if (!v) issue(`base_url_var '${name}' is not a declared variable`, ['target', 'base_url_var']);
+      else if (!v.external || v.type !== 'uri') {
+        issue(`base_url_var '${name}' must be declared external: true with type uri`, ['target', 'base_url_var']);
+      }
+    }
+
+    pb.steps.forEach((s, i) => {
+      (s.consumes ?? []).forEach((name, j) => {
+        if (!vars.has(name)) issue(`step '${s.id}' consumes undeclared variable '${name}'`, ['steps', i, 'consumes', j]);
+      });
+      (s.captures ?? []).forEach((c, j) => {
+        const v = vars.get(c.name);
+        if (!v) issue(`step '${s.id}' captures into undeclared variable '${c.name}'`, ['steps', i, 'captures', j]);
+        else if (v.constant) issue(`step '${s.id}' captures into constant variable '${c.name}'`, ['steps', i, 'captures', j]);
+      });
+      (s.success_indicators ?? []).forEach((ind, j) => {
+        if (ind.kind !== 'oast') return;
+        for (const ref of [ind.canary_var, ind.correlation_id]) {
+          if (ref !== undefined && !vars.has(ref)) {
+            issue(`step '${s.id}' oast indicator references undeclared variable '${ref}'`, ['steps', i, 'success_indicators', j]);
+          }
+        }
+      });
+    });
+
+    if (pb.verified_against.provenance === 'lab_verified') {
+      for (const field of ['target_lab', 'date'] as const) {
+        if (!pb.verified_against[field]?.trim()) {
+          issue(`lab_verified requires verified_against.${field} (the lab and when it was verified)`, ['verified_against', field]);
+        }
+      }
     }
 
     // every pivot must reference a real step

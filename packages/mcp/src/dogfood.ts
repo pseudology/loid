@@ -96,8 +96,10 @@ const surfaceQueries: string[][] = [
 for (const sigs of surfaceQueries) {
   const res = kbMatchSurface(bundle, sigs);
   const got = res.matched ? res.rows.map((r) => `${r.id}(${r.confidence})`).join(' > ') : res.message;
+  const partial = res.partial_matches.map((p) => `${p.id}(-${p.missing_signals.length})`).join(', ');
   console.log(`  signals: [${sigs.join(', ')}]`);
   console.log(`    -> ${got}`);
+  if (partial) console.log(`    partial (missing signals): ${partial}`);
   line('    response size', res);
 }
 

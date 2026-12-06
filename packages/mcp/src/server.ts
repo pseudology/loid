@@ -44,8 +44,12 @@ function build(): McpServer {
         'Fetch a single playbook by id at a disclosure level (cheapest first): ' +
         '"preconditions_only" (target + surface signals + variable names — is it applicable, what do I need); ' +
         '"outline" (step intents + pivots, the attack shape, no payloads); ' +
-        '"payloads_only" (payloads + dataflow only; injection-risk payloads base64-fenced); ' +
-        '"full" (everything).',
+        '"payloads_only" (everything needed to act: every step in order with payloads, dataflow, ' +
+        'success indicators, async wait cues, notes and pivots; injection-risk payloads base64-fenced); ' +
+        '"full" (everything, plus descriptive metadata). ' +
+        'next_playbooks: a handoff runs after the step\'s local branch for the same outcome ' +
+        '(after_local) reaches a terminal step; pass_vars maps {from: this playbook\'s variable, ' +
+        'to: the next playbook\'s variable}.',
       inputSchema: z.object({
         id: z.string().describe('playbook id from kb_search, e.g. "blind-ssrf-oast"'),
         format: z
@@ -70,8 +74,10 @@ function build(): McpServer {
         'Given OBSERVED surface signals from your target (hierarchical facts or dotted prefixes, ' +
         'e.g. ["auth.jwt"] for the whole JWT family, or ["auth.jwt.header.kid"] to narrow, or ' +
         '["web.input.accepts_url","web.request.server_side_fetch_suspected"]), return the playbooks ' +
-        'whose required surface those signals satisfy. Ranked lab_verified-first, then by prefix ' +
-        'specificity. Pointer rows only. Returns an explicit no-match when nothing applies.',
+        'whose required surface those signals FULLY satisfy (every required signal observed; a ' +
+        'namespace like "auth.jwt" hints but does not confirm a leaf). Ranked lab_verified-first, ' +
+        'then by specificity. Pointer rows only. Near misses come back separately in ' +
+        'partial_matches with the missing_signals to probe next.',
       inputSchema: z.object({
         signals: z
           .array(z.string())

@@ -152,12 +152,8 @@ function main(): void {
     }
     seenIds.set(pb.id, rel);
 
-    // schema_version drift is a warning, not a failure (loose v1)
-    if (pb.schema_version !== SCHEMA_VERSION) {
-      console.warn(
-        `⚠ ${rel}: schema_version '${pb.schema_version}' != compiler '${SCHEMA_VERSION}'`,
-      );
-    }
+    // schema_version, variable references and lab_verified evidence are enforced by
+    // PlaybookSchema itself (strict checks), so they already failed above if wrong
 
     playbooks.push(pb);
     console.log(`✓ ${rel}  (${pb.steps.length} steps, ${pb.verified_against.provenance})`);

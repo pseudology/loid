@@ -10,7 +10,8 @@
   "scripts": {
     "typecheck": "tsc --noEmit",
     "start": "tsx src/server.ts",
-    "dogfood": "tsx src/dogfood.ts"
+    "dogfood": "tsx src/dogfood.ts",
+    "selftest": "tsx src/selftest.ts"
   },
   "dependencies": {
     "@modelcontextprotocol/server": "^2.4.0",

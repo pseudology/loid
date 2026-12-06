@@ -100,74 +100,127 @@ function isDotPrefix(a: string, b: string): boolean {
   return b === a || b.startsWith(`${a}.`);
 }
 
-/** An observed signal/prefix matches a required signal if either is a dotted prefix of the other. */
-function signalMatches(observed: string, required: string): boolean {
-  return isDotPrefix(observed, required) || isDotPrefix(required, observed);
+/**
+ * How the observed signals stand against ONE required signal:
+ *   satisfied — an observed signal equals it or is more specific (a fact was observed)
+ *   related   — only a broader namespace was observed (e.g. `auth.jwt` for a JWT leaf):
+ *               a hint of relevance, NOT evidence; the leaf still has to be confirmed
+ *   missing   — nothing observed on that branch
+ */
+type ReqStatus = 'satisfied' | 'related' | 'missing';
+function reqStatus(observed: string[], required: string): ReqStatus {
+  if (observed.some((o) => isDotPrefix(required, o))) return 'satisfied';
+  if (observed.some((o) => isDotPrefix(o, required))) return 'related';
+  return 'missing';
+}
+
+/** A playbook some of whose required signals are still unconfirmed. */
+export interface PartialRow extends PointerRow {
+  /** required signals not yet observed: probe for these before applying the playbook */
+  missing_signals: string[];
 }
 
 export interface MatchResult {
+  /** playbooks whose required surface is FULLY satisfied (all required signals observed) */
   matched: number;
   message?: string;
   rows: PointerRow[];
+  /** candidates with at least one required signal observed or hinted; NOT yet applicable */
+  partial_matches: PartialRow[];
 }
 
+const MAX_PARTIAL = 5;
+
 /**
- * Given OBSERVED surface signals (facts or dotted prefixes), return playbooks
- * whose required surface they satisfy. Ranked: lab_verified first, then prefix
- * specificity (deeper observed match), then coverage. Pointer rows only.
+ * Given OBSERVED surface signals, return the playbooks whose required surface they
+ * satisfy: EVERY required signal must be observed (equal or more specific). Required
+ * signals are an AND, as the schema defines them.
+ *
+ * Partial overlaps are returned separately in `partial_matches`, each with the
+ * `missing_signals` to probe next, so an agent can tell applicable from adjacent.
+ * Confidence: a full match is `high` when lab_verified, else `medium`; partials are `low`.
  */
 export function kbMatchSurface(bundle: KbBundle, signals: string[], limit = 10): MatchResult {
   const observed = signals.map((s) => s.trim()).filter(Boolean);
 
   interface Scored {
     pb: Playbook;
-    matchedReq: string[];
+    satisfied: string[];
+    related: string[];
+    missing: string[];
     specificity: number;
-    coverage: number;
     verified: boolean;
   }
 
   const scored = bundle.playbooks
     .map((pb): Scored | null => {
       const req = pb.surface?.required_signals ?? [];
-      const matchedReq = req.filter((r) => observed.some((o) => signalMatches(o, r)));
-      if (matchedReq.length === 0) return null;
+      if (req.length === 0) return null;
+      const satisfied: string[] = [];
+      const related: string[] = [];
+      const missing: string[] = [];
+      for (const r of req) {
+        const st = reqStatus(observed, r);
+        (st === 'satisfied' ? satisfied : st === 'related' ? related : missing).push(r);
+      }
+      if (satisfied.length === 0 && related.length === 0) return null;
       const specificity = Math.max(
         0,
-        ...observed.filter((o) => req.some((r) => signalMatches(o, r))).map((o) => o.split('.').length),
+        ...observed.filter((o) => req.some((r) => isDotPrefix(r, o))).map((o) => o.split('.').length),
       );
       return {
         pb,
-        matchedReq,
+        satisfied,
+        related,
+        missing,
         specificity,
-        coverage: req.length ? matchedReq.length / req.length : 0,
         verified: pb.verified_against.provenance === 'lab_verified',
       };
     })
-    .filter((x): x is Scored => x !== null)
+    .filter((x): x is Scored => x !== null);
+
+  const full = scored
+    .filter((s) => s.related.length === 0 && s.missing.length === 0)
     .sort(
       (a, b) =>
         Number(b.verified) - Number(a.verified) ||
         b.specificity - a.specificity ||
-        b.coverage - a.coverage ||
         a.pb.id.localeCompare(b.pb.id),
     )
     .slice(0, limit);
 
-  if (scored.length === 0) {
-    return { matched: 0, message: 'no matching technique for the provided surface signals', rows: [] };
-  }
+  const partial = scored
+    .filter((s) => s.related.length > 0 || s.missing.length > 0)
+    .sort(
+      (a, b) =>
+        b.satisfied.length - a.satisfied.length ||
+        b.related.length - a.related.length ||
+        Number(b.verified) - Number(a.verified) ||
+        a.pb.id.localeCompare(b.pb.id),
+    )
+    .slice(0, Math.min(limit, MAX_PARTIAL));
+
+  const row = (s: Scored, confidence: Confidence): PointerRow => ({
+    id: s.pb.id,
+    title: s.pb.title,
+    one_line: oneLine(s.pb.summary),
+    surface_match: s.satisfied,
+    confidence,
+    provenance: s.pb.verified_against.provenance,
+  });
 
   return {
-    matched: scored.length,
-    rows: scored.map((s) => ({
-      id: s.pb.id,
-      title: s.pb.title,
-      one_line: oneLine(s.pb.summary),
-      surface_match: s.matchedReq,
-      confidence: s.coverage >= 0.66 ? 'high' : s.coverage >= 0.33 ? 'medium' : 'low',
-      provenance: s.pb.verified_against.provenance,
-    })),
+    matched: full.length,
+    ...(full.length === 0
+      ? {
+          message:
+            partial.length > 0
+              ? "no playbook's required surface is fully satisfied; partial_matches lists candidates and the signals still to confirm"
+              : 'no matching technique for the provided surface signals',
+        }
+      : {}),
+    rows: full.map((s) => row(s, s.verified ? 'high' : 'medium')),
+    partial_matches: partial.map((s) => ({ ...row(s, 'low'), missing_signals: [...s.related, ...s.missing] })),
   };
 }
 
@@ -210,16 +263,30 @@ function preconditions(pb: Playbook) {
   };
 }
 
-/** Terse outbound cross-playbook pointers for a step (undefined when none). */
+/**
+ * Outbound cross-playbook pointers for a step (undefined when none).
+ *
+ * Precedence: a handoff on an outcome runs AFTER the step's local branch for that same
+ * outcome has finished (reached a terminal step, i.e. one with no pivots; terminal steps
+ * record this playbook's verdict). `after_local` names that branch; without it, hand off
+ * directly. `pass_vars` maps this playbook's variable (`from`) to the next one's (`to`).
+ */
 function nextPlaybooks(step: Step) {
   const hs = step.pivots?.handoffs;
   if (!hs?.length) return undefined;
+  const local: Record<string, string[] | undefined> = {
+    success: step.pivots?.on_success,
+    failure: step.pivots?.on_failure,
+    completion: step.pivots?.on_completion,
+  };
   return hs.map((h) => ({
     playbook_id: h.target_playbook,
     on: h.on,
+    ...(local[h.on]?.length ? { after_local: local[h.on] } : {}),
     ...(h.condition ? { condition: h.condition } : {}),
-    // just the var names the next playbook receives — not the full source->target map
-    ...(h.pass_vars ? { pass_vars: Object.values(h.pass_vars) } : {}),
+    ...(h.pass_vars
+      ? { pass_vars: Object.entries(h.pass_vars).map(([from, to]) => ({ from, to })) }
+      : {}),
   }));
 }
 
@@ -249,19 +316,49 @@ function outline(pb: Playbook) {
   };
 }
 
+/** Explicit wait cue for steps whose success is an out-of-band callback. */
+function asyncWait(step: Step): string | undefined {
+  const oast = (step.success_indicators ?? []).filter((i) => i.kind === 'oast');
+  if (oast.length === 0) return undefined;
+  return oast
+    .map(
+      (i) =>
+        `wait up to ${Math.round(i.timeout_ms / 1000)}s for an out-of-band ${i.channel} callback on ` +
+        `{{${i.canary_var}}}${i.correlation_id ? ` (correlate with {{${i.correlation_id}}})` : ''} ` +
+        'before judging this step or moving on; the HTTP response is not the success signal',
+    )
+    .join('; ');
+}
+
+/**
+ * Everything needed to ACT, never payloads without their verification contract: the
+ * full control-flow skeleton (every step, in order, including wait steps and terminal
+ * verdicts) with payloads, dataflow, success indicators, async wait cues, notes,
+ * conditions, sessions, local pivots and handoffs. Omits only descriptive metadata
+ * (summary, references, variable descriptions, provenance details).
+ */
 function payloadsView(pb: Playbook) {
   return {
     id: pb.id,
-    steps: pb.steps
-      .filter((s) => s.payloads?.length)
-      .map((s) => ({
+    workflow_start: pb.workflow_start ?? pb.steps[0]?.id,
+    steps: pb.steps.map((s) => {
+      const wait = asyncWait(s);
+      return {
         id: s.id,
+        intent: s.intent,
         impact: s.impact,
-        consumes: s.consumes,
-        captures: s.captures?.map((c) => c.name),
-        payloads: disclosePayloads(s),
-        next_playbooks: nextPlaybooks(s),
-      })),
+        ...(s.condition ? { condition: s.condition } : {}),
+        ...(s.session ? { session: s.session } : {}),
+        ...(s.consumes?.length ? { consumes: s.consumes } : {}),
+        ...(s.captures?.length ? { captures: s.captures.map((c) => c.name) } : {}),
+        ...(s.payloads?.length ? { payloads: disclosePayloads(s) } : {}),
+        ...(s.success_indicators?.length ? { success_indicators: s.success_indicators } : {}),
+        ...(wait ? { wait } : {}),
+        ...(s.notes ? { notes: s.notes } : {}),
+        ...(localPivots(s) ? { pivots: localPivots(s) } : {}),
+        ...(nextPlaybooks(s) ? { next_playbooks: nextPlaybooks(s) } : {}),
+      };
+    }),
   };
 }
 
