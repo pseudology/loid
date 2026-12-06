@@ -7,7 +7,7 @@ summary: >
   RSA public key (from its JWKS) as the HMAC secret — which the server then
   "verifies" with that same public key.
 category: web-appsec
-tags: [jwt, auth, access-control, algorithm-confusion]
+tags: [jwt, auth, access-control, algorithm-confusion, textbook]
 
 target:
   kind: web

@@ -6,7 +6,7 @@ summary: >
   IDOR, pivot horizontally to another user, then attempt vertical escalation to an
   admin-scoped action. Demonstrates stateful session reuse and cross-step dataflow.
 category: web-appsec
-tags: [access-control, idor, privilege-escalation, auth]
+tags: [access-control, idor, privilege-escalation, auth, textbook]
 
 target:
   kind: web

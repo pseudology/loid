@@ -125,6 +125,16 @@ const gq = sigs({ status: 200, body: '{"data":{"__schema":{"queryType":{"name":"
 check(gq.includes('api.graphql.introspection.enabled') && gq.includes('api.graphql.endpoint.present'), 'an introspection result → graphql endpoint + introspection');
 check(sigs({ status: 500, body: 'Error: boom\n    at handler (/app/src/server.js:41:13)' }).includes('web.response.verbose_error'), 'a Node stack frame → verbose_error');
 
+// Sprint 1 rules: proxies, caches, Relay
+check(sigs({ status: 404, headers: { Server: 'nginx/1.27.4' }, body: '<html><body><center><h1>404 Not Found</h1></center><hr><center>nginx/1.27.4</center></body></html>' }).includes('web.response.fingerprint.nginx'), "nginx's default error page → nginx");
+const env = sigs({ status: 503, headers: { server: 'envoy' }, body: 'no healthy upstream' });
+check(env.includes('web.response.fingerprint.envoy') && env.includes('web.proxy.present'), 'an Envoy local reply → envoy + web.proxy.present');
+check(sigs({ status: 404, body: '<!doctype html><html lang="en"><head><title>HTTP Status 404 – Not Found</title></head><body><h3>Apache Tomcat/10.1.40</h3></body></html>' }).includes('web.response.fingerprint.tomcat'), "Tomcat's error report → tomcat");
+check(sigs({ status: 200, headers: { 'X-Cache': 'HIT from edge', Age: '41' } }).includes('web.cache.present'), 'X-Cache: HIT → web.cache.present');
+check(sigs({ status: 200, headers: { 'cf-cache-status': 'DYNAMIC' } }).includes('web.cache.present'), 'CF-Cache-Status → web.cache.present');
+check(sigs({ status: 200, headers: { server: 'nginx-custom-build', 'x-cache': 'disabled' } }).length === 0, 'look-alike headers (nginx-custom-build, x-cache: disabled) extract nothing');
+check(sigs({ status: 200, body: '{"data":{"__schema":{"types":[{"kind":"INTERFACE","name":"Node","fields":[{"name":"id"}]}]}}}' }).includes('api.graphql.relay_node'), 'Relay Node interface in introspection → api.graphql.relay_node');
+
 // kb_match_surface merges extracted and supplied signals and reports what fired
 const viaRaw = kbMatchSurface(bundle, ['access_control.function_level.scoped_by_path_param'], 10, fastify404);
 check(viaRaw.rows[0]?.id === 'fastify-middleware-empty-segment-bypass', 'raw 404 + one supplied signal → full match on the Fastify playbook');

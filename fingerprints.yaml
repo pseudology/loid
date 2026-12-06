@@ -88,6 +88,74 @@ rules:
     emits: [web.response.fingerprint.nextjs]
     confidence: high
 
+  # ---- proxies and caches ---------------------------------------------------
+  - id: nginx-server-header
+    description: nginx in the Server header.
+    match:
+      headers: { server: '^nginx(/|$)' }
+    emits: [web.response.fingerprint.nginx]
+    confidence: high
+  - id: nginx-default-error-page
+    description: nginx's built-in error page ("<center>nginx</center>" footer).
+    match:
+      body: '<hr><center>nginx(/[\d.]+)?</center>'
+    emits: [web.response.fingerprint.nginx]
+    confidence: high
+  - id: envoy-headers
+    description: Envoy in the Server header, or Envoy's x-envoy-* response headers.
+    match:
+      headers: { server: '^envoy$' }
+    emits: [web.response.fingerprint.envoy, web.proxy.present]
+    confidence: high
+  - id: envoy-upstream-time
+    description: Envoy's x-envoy-upstream-service-time header (set when it proxied the request).
+    match:
+      headers: { x-envoy-upstream-service-time: '^\d+$' }
+    emits: [web.response.fingerprint.envoy, web.proxy.present]
+    confidence: high
+  - id: envoy-local-reply
+    description: Envoy's plain-text local replies (no upstream, RBAC denial).
+    match:
+      body: '^(no healthy upstream|upstream connect error or disconnect/reset before headers|RBAC: access denied)'
+    emits: [web.response.fingerprint.envoy, web.proxy.present]
+    confidence: high
+  - id: tomcat-error-report
+    description: Apache Tomcat's default HTML error report.
+    match:
+      body: '<h3>Apache Tomcat/\d|<title>HTTP Status \d{3} [^<]*</title>.*Apache Tomcat'
+    emits: [web.response.fingerprint.tomcat]
+    confidence: high
+  - id: via-header
+    description: A Via header (added by forwarding proxies and many CDNs).
+    match:
+      headers: { via: '\S' }
+    emits: [web.proxy.present]
+    confidence: medium
+  - id: cache-status-headers
+    description: Cache hit/miss headers (X-Cache, X-Cache-Status, CF-Cache-Status).
+    match:
+      headers: { x-cache: '\b(HIT|MISS|EXPIRED|STALE|BYPASS|REFRESH)' }
+    emits: [web.cache.present]
+    confidence: high
+  - id: cache-status-nginx
+    description: nginx/OpenResty-style X-Cache-Status header.
+    match:
+      headers: { x-cache-status: '^(HIT|MISS|EXPIRED|STALE|BYPASS|UPDATING|REVALIDATED)$' }
+    emits: [web.cache.present]
+    confidence: high
+  - id: cache-status-cloudflare
+    description: Cloudflare's CF-Cache-Status header.
+    match:
+      headers: { cf-cache-status: '^(HIT|MISS|EXPIRED|STALE|BYPASS|REVALIDATED|UPDATING|DYNAMIC)$' }
+    emits: [web.cache.present]
+    confidence: high
+  - id: cache-age-header
+    description: An Age header (the response was served from a cache).
+    match:
+      headers: { age: '^\d+$' }
+    emits: [web.cache.present]
+    confidence: medium
+
   # ---- verbose errors --------------------------------------------------------
   - id: node-stack-trace
     description: A Node.js stack frame ("at fn (/path/file.js:12:34)") in the body.
@@ -120,6 +188,13 @@ rules:
     match:
       body: '"__schema"\s*:\s*\{[^}]*"(types|queryType)"'
     emits: [api.graphql.endpoint.present, api.graphql.introspection.enabled]
+    confidence: high
+
+  - id: graphql-relay-node-interface
+    description: An introspection result declaring the Relay Node interface.
+    match:
+      body: '"kind"\s*:\s*"INTERFACE"\s*,\s*"name"\s*:\s*"Node"|"name"\s*:\s*"Node"\s*,\s*"kind"\s*:\s*"INTERFACE"'
+    emits: [api.graphql.endpoint.present, api.graphql.relay_node]
     confidence: high
 
   # ---- JWT / OAuth -------------------------------------------------------------

@@ -6,7 +6,7 @@ summary: >
   confirm SSRF out-of-band: inject a per-run canary URL, then wait for the DNS/HTTP
   callback keyed to that canary. On confirmation, pivot to internal metadata.
 category: web-appsec
-tags: [ssrf, oast, blind, cloud-pivot]
+tags: [ssrf, oast, blind, cloud-pivot, textbook]
 
 target:
   kind: web

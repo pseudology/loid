@@ -6,7 +6,7 @@ summary: >
   `alg: none` (and an empty signature) lets an attacker forge arbitrary claims,
   typically escalating a low-privilege session to an administrative one.
 category: web-appsec
-tags: [jwt, auth, access-control]
+tags: [jwt, auth, access-control, textbook]
 
 target:
   kind: web

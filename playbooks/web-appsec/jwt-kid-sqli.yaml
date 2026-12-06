@@ -7,7 +7,7 @@ summary: >
   a key they control (an injected literal, or a predictable file), then sign a
   forged token with that key.
 category: web-appsec
-tags: [jwt, sqli, path-traversal, auth]
+tags: [jwt, sqli, path-traversal, auth, textbook]
 
 target:
   kind: web

@@ -6,7 +6,7 @@ summary: >
   header (or trusts an embedded `jwk`), an attacker hosts their own JWKS, points
   `jku`/`jwk` at it, and signs a forged token with their matching private key.
 category: web-appsec
-tags: [jwt, auth, access-control, jku, jwk]
+tags: [jwt, auth, access-control, jku, jwk, textbook]
 
 target:
   kind: web

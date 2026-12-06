@@ -44,6 +44,8 @@ namespaces:
   web.request: Server-side request behavior triggered by input.
   web.response: Observable properties of responses.
   web.response.fingerprint: Server software identifiable from responses.
+  web.proxy: A reverse proxy, gateway or load balancer in front of the application.
+  web.cache: An HTTP cache (CDN or reverse-proxy cache) in front of the application.
   cloud.metadata: Instance metadata services.
   cloud.iam: Identity and access management.
   ai.mcp: Model Context Protocol servers and tools.
@@ -67,26 +69,37 @@ signals:
   auth.oauth.pkce_absent: The authorization-code flow does not require PKCE.
   auth.oauth.state_absent: Authorization requests omit or do not verify the `state` parameter.
   auth.oauth.redirect_uri_user_controlled: The `redirect_uri` parameter is attacker-influenceable.
+  auth.oauth.pkce_supported: The authorization endpoint accepts `code_challenge` (PKCE is offered, whether or not it is enforced).
 
   # ---- access_control ----------------------------------------------------
   access_control.object_level.unverified: Object access is not checked against the requesting user.
   access_control.function_level.unverified: Privileged functions are reachable without a role check.
   access_control.function_level.scoped_by_path_param: Access to a route depends on a dynamic path segment (e.g. /tenants/{tenant}/admin is refused for a tenant the caller does not administer).
+  access_control.function_level.method_restricted: An action is refused (401/403/405) for one HTTP method while the same path answers another method.
+  access_control.function_level.enforced_at_edge: A path is refused by the proxy or gateway (its error page or format, not the application's).
+  access_control.function_level.trusts_proxy_header: The application grants or scopes access from a header the proxy sets (e.g. X-Internal, X-User, X-Forwarded-For allowlists); routes are refused as "internal only" or similar.
   access_control.property_level.privileged_field_filtered: A privileged property (e.g. role) in a write body is rejected or silently dropped, while other properties of the same object are accepted.
 
   # ---- api ---------------------------------------------------------------
   api.graphql.endpoint.present: A GraphQL endpoint responds to queries.
   api.graphql.introspection.enabled: The GraphQL endpoint answers introspection queries.
   api.graphql.aliasing.allowed: Multiple aliased operations are accepted in one request.
+  api.graphql.relay_node: The GraphQL schema exposes the Relay `Node` interface (a root `node(id:)` or `nodes(ids:)` field fetching any object by global id).
   api.object_reference.sequential: Object identifiers are sequential or otherwise guessable.
+  api.object_reference.in_path_and_body: A request names the same object in two places (e.g. a tenant or account id in both the path and the JSON body or a header).
 
   # ---- web ---------------------------------------------------------------
   web.input.accepts_url: A parameter accepts a URL or hostname.
   web.input.json_body: An endpoint accepts a JSON request body.
+  web.input.patch_document: An endpoint accepts a JSON Patch (`application/json-patch+json`) or JSON Merge Patch (`application/merge-patch+json`) body.
+  web.input.content_type_flexible: An endpoint accepts the same parameters in more than one body format (JSON, urlencoded form, multipart, query string).
   web.input.reflected: User input is reflected in the response.
   web.request.server_side_fetch_suspected: Input appears to trigger a server-side fetch.
   web.response.no_reflection: The response reveals nothing about the processed input (blind).
   web.response.verbose_error: Errors leak stack traces, queries, or internal paths.
+  web.response.fingerprint.nginx: Responses identify nginx (Server header or its default error pages).
+  web.response.fingerprint.envoy: Responses identify Envoy (a Server header of envoy, x-envoy-* headers, or its plain-text local replies).
+  web.response.fingerprint.tomcat: Responses identify Apache Tomcat (its default HTML error report).
   web.response.fingerprint.express: Responses identify Express (e.g. the HTML 404 "Cannot GET /x" or X-Powered-By Express).
   web.response.fingerprint.werkzeug: Responses identify the Werkzeug server (Flask), e.g. its Server header.
   web.response.fingerprint.spring_boot: Responses identify Spring Boot (Whitelabel error page or its default JSON error body).
@@ -94,6 +107,11 @@ signals:
   web.response.fingerprint.php: Responses identify PHP (X-Powered-By PHP/x).
   web.response.fingerprint.nextjs: Responses identify Next.js (X-Powered-By Next.js).
   web.response.fingerprint.fastify: Responses identify Fastify (e.g. a JSON 404 {"message":"Route GET:/x not found","error":"Not Found","statusCode":404}).
+
+  # ---- web.proxy / web.cache -------------------------------------------
+  web.proxy.present: A reverse proxy or gateway sits in front of the app (Via or Server headers, proxy-generated error pages, two different error formats on one host).
+  web.cache.present: Responses pass through an HTTP cache (Age, X-Cache, X-Cache-Status, CF-Cache-Status or similar headers).
+  web.cache.caches_by_extension: The cache stores responses for static-looking paths (e.g. *.css, *.js, /static/) based on the URL, not on the response's own caching headers.
 
   # ---- cloud -------------------------------------------------------------
   cloud.metadata.reachable: The instance metadata service is reachable from the target's network position.

@@ -260,7 +260,10 @@ function main(): void {
   writeFileSync(OUT_VIEWER, json);
 
   console.log(
-    `\n✓ ${playbooks.length} playbook(s) valid → ${relative(REPO_ROOT, OUT_ROOT)} (+ viewer copy)`,
+    `\n✓ ${playbooks.length} playbook(s) valid (${playbooks.filter((p) => !p.tags?.includes('textbook')).length} core, ` +
+      `${playbooks.filter((p) => p.tags?.includes('textbook')).length} textbook; ` +
+      `${playbooks.filter((p) => !p.tags?.includes('textbook') && p.verified_against.provenance === 'lab_verified').length} core lab_verified) ` +
+      `→ ${relative(REPO_ROOT, OUT_ROOT)} (+ viewer copy)`,
   );
 }
 
