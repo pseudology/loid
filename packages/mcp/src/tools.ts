@@ -2,7 +2,7 @@
  * Pure tool logic (no MCP import) so it can be unit-tested and size-measured
  * directly by the dogfood harness. The stdio server is a thin wrapper.
  */
-import { extractSignals, type ExtractedSignal, type KbBundle, type Playbook, type RawResponse, type Step } from '@grimoire/schema';
+import { extractSignals, toRawResponse, type ExtractedSignal, type KbBundle, type Playbook, type RawResponse, type Step } from '@grimoire/schema';
 
 export type Confidence = 'high' | 'medium' | 'low';
 export type Format = 'preconditions_only' | 'outline' | 'payloads_only' | 'full';
@@ -57,14 +57,41 @@ function tier(score: number, max: number): Confidence {
   return 'low';
 }
 
+/** Why a search row was ranked first: the response showed signals this playbook requires. */
+export interface FingerprintMatch {
+  /** required signals of this playbook that the raw response showed */
+  signals: string[];
+  /** the fingerprint rules that fired for them */
+  rules: string[];
+  /** required signals still to confirm by probing */
+  missing_signals: string[];
+}
+
+export interface SearchRow extends PointerRow {
+  fingerprint_match?: FingerprintMatch;
+}
+
 export interface SearchResult {
   query: string;
   count: number;
-  rows: PointerRow[];
+  rows: SearchRow[];
+  /** signals extracted passively from raw_response (when one was given) */
+  extracted_signals?: ExtractedSignal[];
 }
 
-export function kbSearch(bundle: KbBundle, query: string, limit = 5): SearchResult {
+/**
+ * Lexical search, plus passive fingerprinting when a raw response is given: playbooks whose
+ * required signals the response shows rank FIRST (most required signals shown, then lexical
+ * score), each tagged with the signals and rules that fired; the rest follow by lexical score.
+ */
+export function kbSearch(
+  bundle: KbBundle,
+  query: string,
+  limit = 5,
+  rawResponse?: RawResponse | string,
+): SearchResult {
   const q = terms(query);
+  const extracted = rawResponse !== undefined ? extractSignals(bundle.fingerprints ?? [], toRawResponse(rawResponse)) : undefined;
   const scored = bundle.playbooks
     .map((pb) => {
       const hay = terms(haystack(pb));
@@ -72,24 +99,42 @@ export function kbSearch(bundle: KbBundle, query: string, limit = 5): SearchResu
       for (const t of hay) counts.set(t, (counts.get(t) ?? 0) + 1);
       let score = 0;
       for (const t of q) score += counts.get(t) ?? 0;
-      return { pb, score };
+      let fp: FingerprintMatch | undefined;
+      if (extracted?.length) {
+        const req = pb.surface?.required_signals ?? [];
+        const hits = req.filter((r) => extracted.some((e) => isDotPrefix(r, e.signal)));
+        if (hits.length) {
+          const rules = extracted.filter((e) => hits.some((r) => isDotPrefix(r, e.signal))).map((e) => e.rule);
+          fp = { signals: hits, rules: [...new Set(rules)], missing_signals: req.filter((r) => !hits.includes(r)) };
+        }
+      }
+      return { pb, score, fp };
     })
-    .filter((x) => x.score > 0)
-    .sort((a, b) => b.score - a.score)
+    .filter((x) => x.score > 0 || x.fp)
+    .sort(
+      (a, b) =>
+        Number(!!b.fp) - Number(!!a.fp) ||
+        (b.fp?.signals.length ?? 0) - (a.fp?.signals.length ?? 0) ||
+        b.score - a.score ||
+        a.pb.id.localeCompare(b.pb.id),
+    )
     .slice(0, limit);
 
-  const max = scored[0]?.score ?? 0;
+  const max = Math.max(0, ...scored.map((x) => x.score));
   return {
     query,
     count: scored.length,
-    rows: scored.map(({ pb, score }) => ({
+    rows: scored.map(({ pb, score, fp }) => ({
       id: pb.id,
       title: pb.title,
       one_line: oneLine(pb.summary),
       surface_match: pb.surface?.required_signals ?? [],
-      confidence: tier(score, max),
+      // a fingerprint hit is evidence from the target itself; all required shown = high
+      confidence: fp ? (fp.missing_signals.length === 0 ? 'high' : 'medium') : tier(score, max),
       provenance: pb.verified_against.provenance,
+      ...(fp ? { fingerprint_match: fp } : {}),
     })),
+    ...(extracted !== undefined ? { extracted_signals: extracted } : {}),
   };
 }
 
@@ -146,10 +191,10 @@ export function kbMatchSurface(
   bundle: KbBundle,
   signals: string[] = [],
   limit = 10,
-  rawResponse?: RawResponse,
+  rawResponse?: RawResponse | string,
 ): MatchResult {
   // passive fingerprinting: signals the agent did not name but its observed response shows
-  const extracted = rawResponse ? extractSignals(bundle.fingerprints ?? [], rawResponse) : undefined;
+  const extracted = rawResponse !== undefined ? extractSignals(bundle.fingerprints ?? [], toRawResponse(rawResponse)) : undefined;
   const observed = [...new Set([...signals, ...(extracted ?? []).map((e) => e.signal)].map((s) => s.trim()).filter(Boolean))];
 
   interface Scored {

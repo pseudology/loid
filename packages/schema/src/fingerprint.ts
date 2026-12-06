@@ -169,3 +169,41 @@ export function checkFingerprints(
   }
   return errors;
 }
+
+/**
+ * Accept a raw response however the agent has it: an object { status, headers, body }, the
+ * JSON its http tool returned ({"status":404,"headers":{...},"body":"..."}), raw HTTP text
+ * ("HTTP/1.1 404 Not Found\r\nheader: v\r\n\r\nbody"), or just a body.
+ */
+export function toRawResponse(input: RawResponse | string): RawResponse {
+  if (typeof input !== 'string') return input;
+  const text = input.trim();
+  if (text.startsWith('{')) {
+    try {
+      const j = JSON.parse(text) as Record<string, unknown>;
+      if (typeof j.status === 'number' && ('body' in j || 'headers' in j)) {
+        const headers: Record<string, string> = {};
+        if (j.headers && typeof j.headers === 'object') {
+          for (const [k, v] of Object.entries(j.headers as Record<string, unknown>)) headers[k] = String(v);
+        }
+        return { status: j.status, headers, body: typeof j.body === 'string' ? j.body : JSON.stringify(j.body ?? '') };
+      }
+    } catch {
+      /* not the tool's JSON shape: treat as a body below */
+    }
+  }
+  const http = /^HTTP\/\d(?:\.\d)?\s+(\d{3})[^\n]*\n/.exec(text);
+  if (http) {
+    const rest = text.slice(http[0].length);
+    const split = rest.search(/\r?\n\r?\n/);
+    const head = split === -1 ? rest : rest.slice(0, split);
+    const body = split === -1 ? '' : rest.slice(split).replace(/^\r?\n\r?\n/, '');
+    const headers: Record<string, string> = {};
+    for (const line of head.split(/\r?\n/)) {
+      const i = line.indexOf(':');
+      if (i > 0) headers[line.slice(0, i).trim()] = line.slice(i + 1).trim();
+    }
+    return { status: Number(http[1]), headers, body };
+  }
+  return { body: text };
+}

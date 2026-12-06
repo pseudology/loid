@@ -22,17 +22,36 @@ function build(): McpServer {
     {
       title: 'Search attack playbooks',
       description:
-        'Lexical search over the offensive-security KB. Returns POINTER ROWS ONLY ' +
+        'TIP: pass the most telling response you have seen from the target (a 404, an error ' +
+        'page, a login or token response) as raw_response, either {status, headers, body} or ' +
+        'the raw text / JSON your HTTP tool returned. Passive fingerprint rules read it (server ' +
+        'framework, JWT header fields, GraphQL, verbose errors; nothing is sent to the target) ' +
+        'and playbooks whose required signals it shows rank FIRST, tagged with fingerprint_match ' +
+        '(signals, rules that fired, missing_signals to confirm). ' +
+        'Otherwise a lexical search over the offensive-security KB. Returns POINTER ROWS ONLY ' +
         '(id, title, one_line, surface_match, confidence). Use surface_match to judge ' +
         'whether a playbook applies to your target, then call kb_get_playbook for detail.',
       inputSchema: z.object({
         query: z.string().describe('search terms, e.g. "jwt forge admin" or "blind ssrf oast"'),
+        raw_response: z
+          .union([
+            z.object({
+              status: z.number().int().optional(),
+              headers: z.record(z.string(), z.string()).optional(),
+              body: z.string().optional(),
+            }),
+            z.string(),
+          ])
+          .optional()
+          .describe('a response you observed: {status, headers, body}, or the raw HTTP text / tool JSON as a string'),
         limit: z.number().int().positive().max(25).optional().describe('max rows (default 5)'),
       }),
       annotations: { readOnlyHint: true, openWorldHint: false },
     },
-    async ({ query, limit }) => ({
-      content: [{ type: 'text', text: JSON.stringify(kbSearch(bundle, query, limit ?? 5), null, 2) }],
+    async ({ query, raw_response, limit }) => ({
+      content: [
+        { type: 'text', text: JSON.stringify(kbSearch(bundle, query, limit ?? 5, raw_response), null, 2) },
+      ],
     }),
   );
 
@@ -87,13 +106,16 @@ function build(): McpServer {
           .optional()
           .describe('observed surface signals or dotted prefixes'),
         raw_response: z
-          .object({
-            status: z.number().int().optional(),
-            headers: z.record(z.string(), z.string()).optional(),
-            body: z.string().optional(),
-          })
+          .union([
+            z.object({
+              status: z.number().int().optional(),
+              headers: z.record(z.string(), z.string()).optional(),
+              body: z.string().optional(),
+            }),
+            z.string(),
+          ])
           .optional()
-          .describe('a raw HTTP response you observed; its fingerprintable signals are extracted and merged'),
+          .describe('a raw HTTP response you observed ({status, headers, body} or raw text / tool JSON); its signals are extracted and merged'),
         limit: z.number().int().positive().max(25).optional().describe('max rows (default 10)'),
       }),
       annotations: { readOnlyHint: true, openWorldHint: false },

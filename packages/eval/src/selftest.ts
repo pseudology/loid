@@ -294,6 +294,16 @@ for (const arm of ['B', 'C'] as ArmId[]) {
           parsed.partial_matches.some((p) => p.id === 'fastify-middleware-empty-segment-bypass'),
         'kb_match_surface accepts raw_response over MCP and returns extracted_signals + the Fastify candidate',
       );
+      // fingerprints-v2: kb_search over MCP, raw_response as the string the http tool returns
+      const sr = await kb.call('kb_search', {
+        query: 'workspace billing statement',
+        raw_response: JSON.stringify({ status: 404, headers: { 'content-type': 'application/json; charset=utf-8' }, body: '{"message":"Route GET:/x not found","error":"Not Found","statusCode":404}' }),
+      });
+      const srp = JSON.parse(sr.text) as { rows: Array<{ id: string; fingerprint_match?: { rules: string[] } }> };
+      check(
+        !sr.isError && srp.rows[0]?.id === 'fastify-middleware-empty-segment-bypass' && srp.rows[0]?.fingerprint_match?.rules.includes('fastify-default-404') === true,
+        'kb_search accepts raw_response (string) over MCP and ranks the Fastify playbook first, tagged',
+      );
       const empty = await kb.call('kb_match_surface', {});
       check(empty.isError === true, 'kb_match_surface with neither signals nor raw_response is an error');
     }

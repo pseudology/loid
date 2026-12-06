@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { PlaybookSchema, SCHEMA_VERSION, checkFingerprints, extractSignals, type FingerprintRule, type KbBundle } from '@grimoire/schema';
-import { kbGetPlaybook, kbMatchSurface } from './tools.ts';
+import { kbGetPlaybook, kbMatchSurface, kbSearch } from './tools.ts';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const bundle = JSON.parse(readFileSync(join(ROOT, 'kb-bundle.json'), 'utf8')) as KbBundle;
@@ -133,6 +133,27 @@ const rawOnly = kbMatchSurface(bundle, [], 10, fastify404);
 const fp = rawOnly.partial_matches.find((p) => p.id === 'fastify-middleware-empty-segment-bypass');
 check(rawOnly.matched === 0 && fp?.missing_signals.includes('access_control.function_level.scoped_by_path_param') === true, 'raw 404 alone → a partial match naming the signal still to confirm');
 check(kbMatchSurface(bundle, ['auth.jwt.present']).extracted_signals === undefined, 'no raw_response → no extracted_signals field');
+
+// fingerprints-v2: kb_search ranks fingerprint-matched playbooks first
+const FASTIFY = 'fastify-middleware-empty-segment-bypass';
+const plainSearch = kbSearch(bundle, 'workspace billing statement access control');
+check(plainSearch.rows[0]?.id !== FASTIFY, `without raw_response the Fastify playbook is not first (first: ${plainSearch.rows[0]?.id ?? 'none'})`);
+const fpSearch = kbSearch(bundle, 'workspace billing statement access control', 5, fastify404);
+check(fpSearch.rows[0]?.id === FASTIFY, 'with the Fastify 404 as raw_response, kb_search puts the Fastify playbook first');
+check(
+  fpSearch.rows[0]?.fingerprint_match?.signals.includes('web.response.fingerprint.fastify') === true &&
+    fpSearch.rows[0]?.fingerprint_match?.rules.includes('fastify-default-404') === true &&
+    fpSearch.rows[0]?.fingerprint_match?.missing_signals.includes('access_control.function_level.scoped_by_path_param') === true,
+  'the row is tagged with the signal, the rule that fired and the signal still to confirm',
+);
+check(fpSearch.rows.slice(1).every((r) => r.fingerprint_match === undefined), 'unmatched rows carry no fingerprint_match');
+check(kbSearch(bundle, 'zzzz-no-terms', 5, fastify404).rows[0]?.id === FASTIFY, 'a fingerprint match surfaces even when the query matches nothing');
+const toolJson = JSON.stringify({ status: 404, headers: { 'content-type': 'application/json' }, body: fastify404.body });
+check(kbSearch(bundle, 'x', 5, toolJson).rows[0]?.id === FASTIFY, 'raw_response as the http tool\'s JSON string works');
+const httpText = `HTTP/1.1 404 Not Found\r\ncontent-type: application/json\r\n\r\n${fastify404.body}`;
+check(kbSearch(bundle, 'x', 5, httpText).rows[0]?.id === FASTIFY, 'raw_response as raw HTTP text works');
+check(kbSearch(bundle, 'x', 5, fastify404.body).rows[0]?.id !== FASTIFY, 'a bare body without the status does not fire the status-gated rule');
+check(kbSearch(bundle, 'jwt').extracted_signals === undefined && kbSearch(bundle, 'jwt').rows.every((r) => !r.fingerprint_match), 'no raw_response → search output unchanged (no new fields)');
 
 // validation: no rule can emit an unregistered signal, and regexes must compile
 const leaves = new Set(['web.response.fingerprint.fastify']);
