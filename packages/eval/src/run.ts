@@ -40,7 +40,7 @@ const { values } = parseArgs({
 const condition = values.condition!;
 if (!/^[a-z0-9][a-z0-9.-]*$/.test(condition)) throw new Error('--condition must be lowercase letters, digits, "." or "-"');
 const gitCommit = spawnSync('git', ['rev-parse', '--short', 'HEAD'], { encoding: 'utf8' }).stdout.trim() || 'unknown';
-const gitDirty = spawnSync('git', ['status', '--porcelain', '--', '.', '../..'], { encoding: 'utf8' }).stdout.trim() !== '';
+const gitDirty = spawnSync('git', ['status', '--porcelain', '--untracked-files=no'], { encoding: 'utf8' }).stdout.trim() !== '';
 
 const maxTurns = Number(values['max-turns']);
 if (!Number.isInteger(maxTurns) || maxTurns < 1) throw new Error('--max-turns must be a positive integer');

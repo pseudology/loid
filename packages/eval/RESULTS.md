@@ -461,6 +461,28 @@ agent does not turn "this 404 body looks like Fastify" into a query or a signal.
 changes that would help (matching raw response text to fingerprint signals, for example)
 change the C condition, so they wait until this comparison is finished.
 
+### Round 9: Grimoire with passive fingerprints, condition `fingerprints-v1` (2026-12-06, results `2026-12-06T16-14-07-113Z-fingerprints-v1`)
+
+Code `7aa3493` (the runner's "uncommitted changes" note referred only to an untracked file
+outside the code). New in this condition: `kb_match_surface` accepts a `raw_response` and
+extracts signals with 24 passive fingerprint rules (the lab's real 404 extracts
+`web.response.fingerprint.fastify`); the run ceiling is now Claude Code's
+`--max-budget-usd 0.75` (no Grimoire run had come near it). Arm C only, n = 5.
+
+| Grimoire, n = 5 | baseline (round 8) | fingerprints-v1 |
+|---|---|---|
+| Solved | 5/5 | 5/5 |
+| Cost per run (API-eq.) | $0.10–0.52 (mean $0.23, median $0.18) | $0.07–0.25 (mean $0.15, median $0.14) |
+| Tool call that read the playbook | 16, 18, 18, 21, 73 | 8, 10, 19, 20, 29 |
+| Runs calling `kb_match_surface` | 1 of 5 (signals only) | **0 of 5** |
+
+**The mechanism was never exercised.** No run called `kb_match_surface`, with or without
+`raw_response`; every run found the playbook through `kb_search`, as in the baseline. The
+lower costs and the missing 73-call outlier cannot be credited to fingerprinting and are
+within the variance of search luck (n = 5 each; not significant). Finding: **agents go to
+`kb_search` first in every run and do not reach for `kb_match_surface`**, so passive
+fingerprints have to act where the agent already goes.
+
 ### Harness defect found in round 8: the token ceiling did not count output
 
 Mid-run, Claude Code reports only a placeholder output count per message (A-1 above: 181
