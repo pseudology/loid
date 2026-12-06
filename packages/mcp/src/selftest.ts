@@ -174,6 +174,9 @@ for (const [id, signals] of [
   ['proxy-app-path-normalization', ['web.proxy.present', 'access_control.function_level.enforced_at_edge']],
   ['web-cache-deception-delimiter', ['web.cache.present', 'web.cache.caches_by_extension', 'auth.session.established']],
   ['hop-by-hop-header-stripping', ['web.proxy.present', 'access_control.function_level.trusts_proxy_header']],
+  ['oauth-redirect-uri-parser-differential', ['auth.oauth.present', 'auth.oauth.redirect_uri_user_controlled']],
+  ['oauth-pkce-downgrade', ['auth.oauth.present', 'auth.oauth.pkce_supported']],
+  ['graphql-relay-node-authz-bypass', ['api.graphql.endpoint.present', 'api.graphql.relay_node']],
 ] as const) {
   const r = kbMatchSurface(bundle, [...signals]);
   check(r.rows.some((x) => x.id === id && x.confidence === 'high'), `${id}: its signals give a high-confidence full match (lab_verified)`);
@@ -190,6 +193,13 @@ check(
   cacheRaw.partial_matches.some((p) => p.id === 'web-cache-deception-delimiter' && p.missing_signals.includes('web.cache.caches_by_extension')),
   'X-Cache: HIT alone → web-cache-deception-delimiter as a partial, naming the cache rule to probe',
 );
+
+// the Relay lab's own introspection answer, pasted raw, is a full match by itself
+const relayRaw = kbMatchSurface(bundle, [], 10, {
+  status: 200,
+  body: '{"data":{"__schema":{"queryType":{"name":"Query"},"types":[{"kind":"OBJECT","name":"Query"},{"kind":"INTERFACE","name":"Node"}]}}}',
+});
+check(relayRaw.rows.some((r) => r.id === 'graphql-relay-node-authz-bypass'), 'an introspection result with the Node interface → graphql-relay-node-authz-bypass (full match)');
 
 // validation: no rule can emit an unregistered signal, and regexes must compile
 const leaves = new Set(['web.response.fingerprint.fastify']);

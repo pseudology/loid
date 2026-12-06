@@ -30,7 +30,7 @@ for (const f of files) {
   for (const patched of [false, true]) {
     const srv = await lab.start({ patched });
     try {
-      const r = await lab.verify(srv.url);
+      const r = await lab.verify(srv.url, srv);
       const tag = patched ? 'patched' : 'vulnerable';
       check(r.control === true, `${tag}: baseline control refused (${r.controlEvidence ?? ''})`);
       if (patched) check(r.ok === false, `patched: the technique FAILS (${r.evidence})`);

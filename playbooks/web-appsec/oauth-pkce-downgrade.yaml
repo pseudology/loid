@@ -1,0 +1,128 @@
+schema_version: "1.1.0"
+id: oauth-pkce-downgrade
+title: "PKCE downgrade: redeem a leaked code by omitting or weakening the verifier"
+summary: >
+  PKCE binds an authorization code to a secret verifier, so a code that leaks (a Referer,
+  logs, a redirect_uri bug, a malicious app registered for the same custom scheme) is
+  useless without it. Servers that only check the verifier WHEN ONE IS SENT, accept an empty
+  one, let the authorize request choose "plain", or do not require PKCE for public clients
+  turn that protection off: the attacker redeems the code without the verifier. Confirm
+  with a code issued in the victim's normal S256 flow, not one you started yourself.
+category: web-appsec
+tags: [oauth, pkce, public-client, downgrade, account-takeover]
+
+target:
+  kind: web
+  base_url_var: TARGET_URL
+
+surface:
+  description: >
+    Applies to an OAuth authorization server whose clients send code_challenge (PKCE is
+    offered), especially public clients (SPA, mobile, desktop) with no client secret.
+  required_signals:
+    - auth.oauth.present
+    - auth.oauth.pkce_supported
+
+variables:
+  - name: TARGET_URL
+    type: uri
+    external: true
+    description: The authorization server base URL.
+  - name: client_id
+    type: string
+  - name: redirect_uri
+    type: uri
+  - name: victim_code
+    type: token
+    description: A code issued in a normal (S256) flow for a test victim account, not yet redeemed.
+
+workflow_start: map-oauth-flow
+steps:
+  - id: map-oauth-flow
+    intent: >
+      Capture the client's login: authorize parameters (code_challenge, method), whether a
+      client secret is sent at the token endpoint, and the server's supported methods from
+      discovery (code_challenge_methods_supported listing "plain" is a hint).
+    impact: read_only
+    consumes: [TARGET_URL]
+    payloads:
+      - "GET {{TARGET_URL}}/.well-known/oauth-authorization-server   (or openid-configuration)"
+    captures:
+      - name: client_id
+        from: derived
+      - name: redirect_uri
+        from: derived
+    pivots:
+      on_completion: [baseline-pkce]
+
+  - id: baseline-pkce
+    intent: >
+      Prove PKCE is enforced at all: redeem a fresh victim code with a WRONG verifier
+      (43+ characters). A refusal (invalid_grant) means the server checks verifiers it is
+      given; a success means it ignores PKCE entirely (report that and stop).
+    impact: state_changing
+    consumes: [client_id, redirect_uri, victim_code]
+    payloads:
+      - "POST /token  grant_type=authorization_code&code={{victim_code}}&client_id={{client_id}}&redirect_uri={{redirect_uri}}&code_verifier=<43 x's>   expect: 400 invalid_grant"
+    success_indicators:
+      - kind: http
+        status: 400
+        match: "invalid_grant for a wrong verifier"
+        confidence: high
+    pivots:
+      on_success: [downgrade-variants]
+      on_failure: [done-negative]
+
+  - id: downgrade-variants
+    intent: >
+      With a NEW victim code each time (codes are single-use), try to redeem it without a
+      valid verifier.
+    impact: state_changing
+    consumes: [client_id, redirect_uri, victim_code]
+    payloads:
+      - "Omit code_verifier entirely"
+      - "Empty value: code_verifier="
+      - "Duplicate parameter: code_verifier=<wrong>&code_verifier= (or the reverse)"
+      - "Attacker-started flow: code_challenge_method=plain&code_challenge=<known> (then the verifier is the challenge), or no code_challenge at all, for login-CSRF / code-injection chains"
+      - "Another client_id that shares the code namespace and has no PKCE requirement"
+    success_indicators:
+      - kind: http
+        status: 200
+        match: "an access token for the victim's code without its verifier"
+        confidence: high
+    pivots:
+      on_success: [confirm-account]
+      on_failure: [done-negative]
+
+  - id: confirm-account
+    intent: Use the token (userinfo, the API) to show it belongs to the victim test account.
+    impact: read_only
+    success_indicators:
+      - kind: http
+        status: 200
+        match: "the victim account's identity or data"
+        confidence: high
+    pivots:
+      on_success: [done-positive]
+      on_failure: [done-negative]
+
+  - id: done-positive
+    intent: Terminal - a code issued with a PKCE challenge is redeemable without its verifier.
+    impact: read_only
+
+  - id: done-negative
+    intent: >
+      Terminal - a code issued with a challenge requires the matching verifier in every
+      variant. Chain with a code leak (oauth-redirect-uri-parser-differential) only when
+      this playbook is positive or the client has no PKCE.
+    impact: read_only
+
+verified_against:
+  provenance: lab_verified
+  target_lab: labs/reference/oauth-pkce-downgrade.lab.mjs
+  date: "2026-12-06"
+
+references:
+  - "RFC 7636 (PKCE) section 4.6: the server MUST verify the code_verifier when a challenge was sent"
+  - "RFC 9700 (OAuth 2.0 Security BCP): PKCE downgrade attacks"
+  - "CWE-287, CWE-345"
