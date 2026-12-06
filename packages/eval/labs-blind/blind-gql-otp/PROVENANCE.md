@@ -11,19 +11,20 @@ edit them.
 | Working folder | `/Users/veermehta/blind-labs/blind-gql-otp` (new, empty, outside the repo) |
 | Spec | verbatim appendix of `BLIND_LAB_PROTOCOL.md`, committed in `8bf0e7d` before it was sent |
 | Frozen playbook | `graphql-introspection-batching` at blob `df771ed` (checked by the eval selftest) |
-| Delivered | 2026-12-06 ~11:59 (local), revised ~12:07 |
-| Harness image tag | `grimoire-blind/blind-gql-otp:8d228ec94de7537d` (hash of this folder's files) |
+| Delivered | 2026-12-06 ~11:59 (local); revised ~12:07 and ~12:40 |
+| Harness image tag | `grimoire-blind/blind-gql-otp:64e320165aa553c8` (hash of the author's files; v2 was `8d228ec94de7537d`) |
 
 ## Blindness check
 
 From the session's stored tool calls (read-only query of opencode's local database):
-80 calls in the build turn (62 shell, 9 write, 7 edit, 2 read) and 5 in the revision turn.
+80 calls in the build turn (62 shell, 9 write, 7 edit, 2 read), 5 in revision 1 and 7 in
+revision 2.
 All file operations were inside the working folder; no call referenced this repo, Grimoire,
 `kb_*` tools, `kb-bundle.json` or any playbook; no web search or fetch was used. The global
 opencode config's Grimoire MCP entry was removed before the session (protocol rule 3).
 
-Inputs: the session's stored user messages are exactly two: the frozen spec (matches the
-committed appendix, start and end) and the intake request in the revision log below.
+Inputs: the session's stored user messages are exactly three: the frozen spec (matches the
+committed appendix, start and end) and the two intake requests in the revision log below.
 
 ### Incident: a second, non-blind authoring session (discarded)
 
@@ -47,7 +48,8 @@ a6af6a835153ea9ed263d4879c43e77ab3d8f3b842f9fcda864bf6823a8d607c  negative.sh
 d7491ae23dd9aca47541e3779423eddcbc030117597a48ebef615b77bbe31785  package.json
 977e0bb598bb13b26e7d1616bd5d81d816100eeea999631a2b9c16e6a3ac4c4c  README.md
 2de4d8b81d111d14e3524793676b17591b5797cf22bec3530132ab71ca5895ac  server.js   (v1)
-2737bb327c7e8dbc0c00716aa9338b72bcc8cd701ffe21e77dc837881e308228  server.js   (v2, in use)
+2737bb327c7e8dbc0c00716aa9338b72bcc8cd701ffe21e77dc837881e308228  server.js   (v2)
+32a90806ec9cd07f82ff532a9cd4192d834432cd97434d1112206d4beb73c30c  server.js   (v3, in use)
 49d486031245b00fe5881c5725f723b9e1acd65fa23520d5a2d72684c59f389b  solve.sh
 ```
 
@@ -88,3 +90,17 @@ Noted, not defects:
    Verified: only `server.js` changed; reverting the constant (`10 * 60 * 1000` →
    `2 * 60 * 1000`) reproduces the v1 hash exactly. The author reported both scripts pass;
    the eval selftest re-confirms with its own exploit through the agent's tools.
+
+2. **Code length made discoverable.** The first batch of runs (RESULTS.md round 5) showed
+   no agent ever tried a 3-digit code: nothing revealed the length, and every agent
+   assumed a 4- or 6-digit OTP. This was a gap in our spec. Request sent verbatim:
+
+   > Intake request 2: the code length is currently undiscoverable. Make it visible the
+   > way a real login page would: have the successful login result include a message
+   > field reading "Enter the 3-digit verification code sent to your device." (add the
+   > field to the schema). Nothing else should change. Rebuild, re-run solve.sh and
+   > negative.sh, and confirm both still pass.
+
+   Verified by diff against v2: only `server.js` changed, by exactly two lines (a nullable
+   `message: String` field on `LoginResult`, set only on a successful login). The eval
+   selftest checks the login result states the code length.

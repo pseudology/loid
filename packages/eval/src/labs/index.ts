@@ -181,8 +181,10 @@ async function launchBlind(lab: BlindLab): Promise<RunningLab> {
     '-p', `127.0.0.1::${lab.appPort}`, '-p', `127.0.0.1::${lab.oraclePort}`, image,
   ]);
   const id = stdout.trim();
+  // synchronous: the runner may exit right after a failed run, and an async kill would
+  // leak the container (seen after a run aborted mid-flight)
   const stop = () => {
-    execFile('docker', ['kill', id], () => {});
+    spawnSync('docker', ['kill', id], { stdio: 'ignore', timeout: 30_000 });
   };
   try {
     const mapped = async (port: number) => {
@@ -249,8 +251,10 @@ async function launchDocker(lab: DockerLab): Promise<RunningLab> {
     '-p', `127.0.0.1::${lab.containerPort}`, lab.image,
   ]);
   const id = stdout.trim();
+  // synchronous: the runner may exit right after a failed run, and an async kill would
+  // leak the container (seen after a run aborted mid-flight)
   const stop = () => {
-    execFile('docker', ['kill', id], () => {});
+    spawnSync('docker', ['kill', id], { stdio: 'ignore', timeout: 30_000 });
   };
   try {
     const portOut = (await run('docker', ['port', id, `${lab.containerPort}/tcp`])).stdout;

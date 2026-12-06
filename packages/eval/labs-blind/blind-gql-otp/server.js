@@ -109,6 +109,7 @@ const LoginResultType = new GraphQLObjectType({
   fields: {
     ok: { type: requiredBoolean },
     challenge: { type: GraphQLString },
+    message: { type: GraphQLString },
   },
 });
 const VerifyFailureType = new GraphQLObjectType({
@@ -160,7 +161,7 @@ const MutationType = new GraphQLObjectType({
         if (!credentialsMatch(args.username, args.password)) {
           return { ok: false, challenge: null };
         }
-        return { ok: true, challenge: openChallenge() };
+        return { ok: true, challenge: openChallenge(), message: 'Enter the 3-digit verification code sent to your device.' };
       },
     },
     verifyCode: {

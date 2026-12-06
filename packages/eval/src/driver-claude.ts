@@ -280,6 +280,15 @@ export async function runOnceClaudeCode(opts: {
       if (ev.type === 'assistant' && ev.message) {
         // the model that ACTUALLY answered: Claude Code can start on the requested model
         // and hand the work to another one (seen: claude-opus-5-5 -> claude-opus-4-8)
+        // Claude Code's own error notices arrive as model "<synthetic>" (e.g. "API Error:
+        // Your computer went to sleep mid-response"): an infrastructure failure, not a model
+        if (ev.message.model === '<synthetic>') {
+          const blocks = Array.isArray(ev.message.content) ? ev.message.content : [];
+          const text = blocks.map((b) => (b.type === 'text' ? b.text ?? '' : '')).join(' ').trim();
+          log({ type: 'cc_error', run_id: runId, text: text.slice(0, 500) });
+          stop('api_error', `Claude Code error: ${text.slice(0, 200) || 'synthetic message'}`);
+          return;
+        }
         if (ev.message.model && !ev.message.model.startsWith(model)) {
           log({ type: 'model_mismatch', run_id: runId, requested: model, answered: ev.message.model });
           stop('setup_error', `requested ${model} but ${ev.message.model} answered`);

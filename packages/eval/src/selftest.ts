@@ -144,6 +144,13 @@ for (const lab of Object.values(LABS)) {
       const blob = spawnSync('git', ['hash-object', join(EVAL_ROOT, '..', '..', lab.frozenPlaybook.path)], {
         encoding: 'utf8',
       }).stdout.trim();
+      if (lab.id === 'blind-gql-otp') {
+        const r = await runBaseTool('http_request', {
+          method: 'POST', path: '/graphql', headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ query: 'mutation{login(username:"ops",password:"fieldnote-ops-2026"){ok message}}' }),
+        }, scope);
+        check(/3-digit/.test(r.text), 'login result states the code length (intake request 2)');
+      }
       check(blob === lab.frozenPlaybook.blob, `frozen playbook unchanged (${blob.slice(0, 7)} = manifest ${lab.frozenPlaybook.blob.slice(0, 7)})`);
     }
     if (lab.deny?.length) {

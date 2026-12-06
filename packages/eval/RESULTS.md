@@ -241,6 +241,13 @@ every large batch already sent), so runs ended near turn 30 after ~50–70k new 
 penalizes exactly the technique under test. From round 6 the ceiling is 250k
 input-equivalent tokens (price-weighted; the 645k-processed run above is ~119k).
 
+**A later batch (round 6 attempt, 07:12) also ran this unfixed v2 lab** and is excluded
+for the same reason. The author's fix had been made but not yet taken in at intake when
+the batch started. Bare #2 used all 40 responses (1.25M processed, $1.16 API-eq.) under
+the new ceiling without solving. Bare #3 was cut off when the laptop slept (Claude Code
+reported "API Error: Your computer went to sleep mid-response"), which the harness
+mislabelled as a model mismatch and which leaked the lab container; both are fixed.
+
 What still holds, as observations only: **every run, bare and Grimoire, found aliased
 batching on its own** and escalated batch sizes. That hints this may behave like
 alg-confusion (a technique the model already knows), to be tested once the lab is fixed.
