@@ -12,6 +12,7 @@
  * Results: packages/eval/results/<timestamp>/runs.jsonl (+ summary.md).
  */
 import { PRIVATE_IDS_FILE, loadPrivateIdentifiers } from './privacy.ts';
+import { spawnSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
@@ -89,6 +90,15 @@ mkdirSync(outDir, { recursive: true });
 const logPath = join(outDir, 'runs.jsonl');
 
 const summaries: RunSummary[] = [];
+// Ctrl-C: stop this harness's lab containers before exiting (they would otherwise keep running)
+process.once('SIGINT', () => {
+  const ids = spawnSync('docker', ['ps', '-q', '--filter', 'label=grimoire-eval=1'], { encoding: 'utf8' })
+    .stdout?.split('\n').filter(Boolean) ?? [];
+  if (ids.length) spawnSync('docker', ['kill', ...ids], { stdio: 'ignore', timeout: 30_000 });
+  console.error(`\ninterrupted: stopped ${ids.length} lab container(s); partial logs are in ${outDir}`);
+  process.exit(130);
+});
+
 for (const [i, p] of plan.entries()) {
   const runId = `${p.lab}-${p.arm}-${p.rep + 1}`;
   process.stdout.write(`[${i + 1}/${plan.length}] ${runId} … `);

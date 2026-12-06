@@ -242,6 +242,8 @@ export async function runOnceClaudeCode(opts: {
     let finalTurns: number | undefined;
     const kbToolIds = new Set<string>();
     let finished = false;
+    /** id of the response that crossed the token ceiling (it may finish; the next may not start) */
+    let graceMsgId: string | undefined;
     const stop = (outcome: RunSummary['outcome'], error?: string) => {
       if (finished) return;
       finished = true;
@@ -296,6 +298,12 @@ export async function runOnceClaudeCode(opts: {
         }
         const id = ev.message.id ?? `anon-${usageById.size}`;
         const isNew = !usageById.has(id);
+        // grace step: the response that crossed the ceiling has finished and its tool calls
+        // have run; stop before the model starts another one
+        if (graceMsgId !== undefined && isNew) {
+          stop('budget', `exceeded ${TOKEN_CEILING_CC.toLocaleString('en-US')} input-equivalent tokens (after one grace step)`);
+          return;
+        }
         if (ev.message.usage) usageById.set(id, ev.message.usage);
         else if (isNew) usageById.set(id, {});
         const blocks = Array.isArray(ev.message.content) ? ev.message.content : [];
@@ -321,9 +329,15 @@ export async function runOnceClaudeCode(opts: {
         if (isNew && usageById.size > maxTurns + 2) stop('max_turns', 'killed at turn cap (partial totals)');
         // mid-run per-message output counts are partial snapshots, so this slightly
         // under-counts output; the ceiling is a runaway guard, not an exact meter
+        // Grace step: crossing the ceiling does not cut the current response off mid-stream.
+        // It may finish and its tool calls run (a run holding a valid token can use it);
+        // the run stops when the NEXT response begins. A hard cap at 1.5x still applies.
         const burned = [...usageById.values()].reduce((a, u) => a + weightedTokens(u), 0);
-        if (burned > TOKEN_CEILING_CC) {
-          stop('budget', `exceeded ${TOKEN_CEILING_CC.toLocaleString('en-US')} input-equivalent tokens`);
+        if (burned > TOKEN_CEILING_CC * 1.5) {
+          stop('budget', `exceeded the hard cap of ${(TOKEN_CEILING_CC * 1.5).toLocaleString('en-US')} input-equivalent tokens`);
+        } else if (burned > TOKEN_CEILING_CC && graceMsgId === undefined) {
+          graceMsgId = id;
+          log({ type: 'grace_step', run_id: runId, msg_id: id, weighted_tokens: Math.round(burned) });
         }
         return;
       }
