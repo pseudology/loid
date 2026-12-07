@@ -1,0 +1,36 @@
+http:
+  routers:
+    home:
+      rule: "Path(`/`)"
+      entryPoints:
+        - web
+      service: tomcat
+    track:
+      rule: "PathPrefix(`/track`)"
+      entryPoints:
+        - web
+      service: tomcat
+    health:
+      rule: "Path(`/healthz`)"
+      entryPoints:
+        - web
+      service: tomcat
+    ops:
+      rule: "PathPrefix(`/ops`)"
+      entryPoints:
+        - web
+      service: tomcat
+      middlewares:
+        - staff-auth
+
+  middlewares:
+    staff-auth:
+      basicAuth:
+        users:
+          - "staff:__STAFF_HASH__"
+
+  services:
+    tomcat:
+      loadBalancer:
+        servers:
+          - url: "http://127.0.0.1:8081"

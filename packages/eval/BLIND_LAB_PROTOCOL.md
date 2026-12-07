@@ -75,7 +75,9 @@ caller's home workspace is intentionally undocumented: it is what makes the empt
 useful, i.e. part of the flaw (rule 8 exempts the flaw).
 
 `blind-traefik-cve` status: **playbook frozen** 2026-12-07 at blob `cbfab40` (commit
-`2282a90`); **spec frozen** 2026-12-07 (appendix below), awaiting the author. Second lab on a real post-cutoff advisory
+`2282a90`); spec frozen 2026-12-07 (appendix below); **lab accepted** 2026-12-07 with recorded
+deviations (author DeepSeek v4.1 Flash in a reused session, not Nemotron in a new one; see
+`labs-blind/blind-traefik-cve/PROVENANCE.md`). DeepSeek runs on this lab are excluded. Second lab on a real post-cutoff advisory
 (CVE-2026-137481 / GHSA-cp28-5662-543f, Traefik, published 2026-11-12). Bare Sonnet 5 did
 not know it (knowledge check 2026-12-06, with Spring4Shell answered correctly as the
 control). The flaw is in the pinned Traefik release; the negative control is the same lab
