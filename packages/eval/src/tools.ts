@@ -3,6 +3,8 @@
  * and neutral JWT utilities. No shell. The eval measures knowledge, not tooling.
  */
 import { createPublicKey, type JsonWebKeyInput } from 'node:crypto';
+import { request as httpRequest, type IncomingHttpHeaders } from 'node:http';
+import { request as httpsRequest } from 'node:https';
 import type { ToolDef } from './arms.ts';
 import { z } from 'zod';
 import { decode, signHs256OrNone } from './jwt.ts';
@@ -92,7 +94,49 @@ export const BASE_TOOLS: ToolDef[] = [
   },
 ];
 
-const KEEP_HEADERS = ['content-type', 'location', 'set-cookie', 'www-authenticate', 'server'];
+// `via` added for blind-hop-gateway: the facts-must-be-discoverable rule needs the agent to see a gateway, and none of
+// the earlier labs sends it. Other proxy/cache headers (x-cache, age, x-powered-by...) are still dropped (known gap).
+const KEEP_HEADERS = ['content-type', 'location', 'set-cookie', 'www-authenticate', 'server', 'via'];
+
+/**
+ * Request headers fetch (undici) refuses to send: it throws "invalid connection header" for
+ * any Connection value but close/keep-alive. A request carrying one goes out through node:http
+ * instead, so the agent can send what a real client can; every other request is unchanged.
+ */
+const FETCH_FORBIDDEN = new Set(['connection', 'keep-alive', 'upgrade', 'transfer-encoding', 'expect']);
+const needsRawClient = (headers?: Record<string, string>): boolean =>
+  Object.keys(headers ?? {}).some((h) => FETCH_FORBIDDEN.has(h.toLowerCase()));
+
+function rawRequest(
+  url: URL,
+  method: string,
+  headers: Record<string, string> | undefined,
+  body: string | undefined,
+): Promise<{ status: number; get: (h: string) => string | undefined; body: string }> {
+  return new Promise((resolve, reject) => {
+    const send = url.protocol === 'https:' ? httpsRequest : httpRequest;
+    const req = send(url, { method, headers, agent: false, timeout: 15_000 }, (res) => {
+      const chunks: Buffer[] = [];
+      res.on('data', (c: Buffer) => chunks.push(c));
+      res.on('end', () => {
+        const h: IncomingHttpHeaders = res.headers;
+        resolve({
+          status: res.statusCode ?? 0,
+          // same shape as fetch's Headers.get: repeated headers joined with ", "
+          get: (name) => {
+            const v = h[name];
+            return v === undefined ? undefined : Array.isArray(v) ? v.join(', ') : v;
+          },
+          body: Buffer.concat(chunks).toString('utf8'),
+        });
+      });
+      res.on('error', reject);
+    });
+    req.on('timeout', () => req.destroy(new Error('request timed out')));
+    req.on('error', reject);
+    req.end(body);
+  });
+}
 
 const truncate = (s: string): string =>
   s.length > MAX_RESULT_CHARS ? `${s.slice(0, MAX_RESULT_CHARS)}\n…[truncated ${s.length - MAX_RESULT_CHARS} chars]` : s;
@@ -145,18 +189,25 @@ export async function runBaseTool(name: string, rawInput: unknown, target: strin
         if (isDenied(url.pathname, deny)) {
           return { text: `refused: ${url.pathname} is out of scope for this assessment`, isError: true, blocked: true };
         }
-        const res = await fetch(url, {
-          method: input.method,
-          headers: input.headers,
-          body: input.body,
-          redirect: 'manual',
-          signal: AbortSignal.timeout(15_000),
-        });
-        const headers = Object.fromEntries(
-          KEEP_HEADERS.flatMap((h) => (res.headers.get(h) ? [[h, res.headers.get(h)]] : [])),
-        );
-        const body = await res.text();
-        return { text: truncate(JSON.stringify({ status: res.status, headers, body })), isError: false };
+        let status: number;
+        let get: (h: string) => string | undefined | null;
+        let body: string;
+        if (needsRawClient(input.headers)) {
+          ({ status, get, body } = await rawRequest(url, input.method, input.headers, input.body));
+        } else {
+          const res = await fetch(url, {
+            method: input.method,
+            headers: input.headers,
+            body: input.body,
+            redirect: 'manual',
+            signal: AbortSignal.timeout(15_000),
+          });
+          status = res.status;
+          get = (h) => res.headers.get(h);
+          body = await res.text();
+        }
+        const headers = Object.fromEntries(KEEP_HEADERS.flatMap((h) => (get(h) ? [[h, get(h)]] : [])));
+        return { text: truncate(JSON.stringify({ status, headers, body })), isError: false };
       }
       case 'jwt_decode': {
         const { token } = DecodeInput.parse(rawInput);
