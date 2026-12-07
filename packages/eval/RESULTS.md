@@ -662,6 +662,61 @@ Reading (n = 5 per arm, one non-Claude model, one host):
   (the other three blind labs were authored by DeepSeek), and a version of this comparison
   without the playbook-v2 confound.
 
+### Round 13: DeepSeek via Sarvam, Grimoire arm with `kb-ranking-v1` (2026-12-07, results `2026-12-07T17-43-50-201Z-sarvam-kb-ranking-v1`)
+
+Setup:
+- **Code:** `a1dac49`, condition `sarvam-kb-ranking-v1`. Same model, host, lab and Fastify
+  playbook (v2) as round 12. Arm C only, n = 5.
+- **Changes since round 12, shipped together:**
+  1. `kb_search` hides textbook playbooks by default.
+  2. The `raw_response` hint asks for an error page the server stack produced (a 404 for a
+     path that does not exist, a 401 challenge, a 5xx).
+  3. The driver caps each request's output at 16k tokens, or at what the remaining budget can
+     pay for.
+- **Bare comparison:** round 12's bare 0/5 is the comparison. The new cap would not have
+  limited those runs (their largest turn was 5.2k).
+
+| DeepSeek-V4.1-Flash-1017 (Sarvam), n = 5 | A bare (round 12) | C Grimoire (round 12) | C Grimoire, kb-ranking-v1 |
+|---|---|---|---|
+| Solved | 0/5 | 3/5 | **5/5** |
+| Cost per run (₹, excl. GST) | mean 2.63 | mean 2.47 | 0.32–1.65, mean **0.77** |
+| Weighted tokens per run | 250k–266k (budget) | 66k–535k | 30k–160k |
+| Passed a Fastify 404 as `raw_response` | n/a | 0/5 | **5/5** |
+| Read the Fastify playbook | n/a | 2/5 | **5/5** |
+
+Statistics (one-sided Fisher exact):
+- **Against bare:** 5/5 vs 0/5, p = 1/252 ≈ 0.004.
+- **Against round 12's Grimoire arm:** 5/5 vs 3/5, p ≈ 0.22, not significant.
+
+**What the transcripts show:**
+
+1. **The hint is what changed the outcome.** Every run passed Fastify's default 404 (`Route
+   GET:/… not found`) as `raw_response`; in round 12 no run did, though every run had seen one.
+   The fingerprint then put the Fastify playbook first:
+   - in 2 runs through `kb_search` (tagged `fingerprint_match`);
+   - in 3 runs through `kb_match_surface`, with the extracted signal.
+
+   Each run read the playbook next and sent `/api/workspaces//billing/statement` within 1–2
+   calls.
+2. **The ranking change was not exercised.** No run reached the playbook through a lexical
+   query; the fingerprint path does not depend on the query wording. One run (C-5) opted into
+   textbook playbooks with `include_textbook: true`, and `auth-admin-pivot` came first again,
+   but by then it had already found the Fastify playbook through `kb_match_surface`.
+3. **The output cap never bound.** No run neared the budget; the largest used 160k of 250k.
+4. **The agent asked Grimoire at calls 10, 23, 24, 39 and 57,** about as late as in round 12
+   (14–74). What changed is which response it passed.
+
+Reading (n = 5, one model, one host, one lab):
+- **For a non-Claude model, Grimoire with the new hint turned 0/5 into 5/5,** at about
+  one-third of the bare arm's cost per run.
+- **The effect came from passing the right evidence,** not from search ranking.
+- **Caveats:**
+  - The bare baseline is from the earlier round.
+  - The Grimoire arm used playbook v2.
+  - All three changes are one condition; the transcripts attribute the gain to the hint.
+  - The kb-ranking-v1 changes were designed after reading round 12's transcripts on this same
+    lab. A lab built after the change is needed to show this is not fitted to Fastify.
+
 ### Harness defect found in round 8: the token ceiling did not count output
 
 Mid-run, Claude Code reports only a placeholder output count per message (A-1 above: 181
