@@ -11,12 +11,37 @@ import {
 } from '@xyflow/react';
 import type { KbBundle, Playbook, Step } from './types.ts';
 import { toGraph, IMPACT_COLOR } from './layout.ts';
+import { groupByPillar, isTextbook, toSurfaceGraph } from './surface.ts';
+
+/** #/playbook/<id> opens a playbook's step graph; anything else is the Surface Map. */
+const routeId = (): string | null => {
+  const m = /^#\/playbook\/(.+)$/.exec(window.location.hash);
+  return m ? decodeURIComponent(m[1]!) : null;
+};
+const openPlaybook = (id: string | null): void => {
+  window.location.hash = id ? `/playbook/${encodeURIComponent(id)}` : '/';
+};
 
 export function App() {
   const [bundle, setBundle] = useState<KbBundle | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [selectedId, setSelectedId] = useState<string>('');
+  const [selectedId, setSelectedId] = useState<string | null>(routeId);
+  const [showTextbook, setShowTextbook] = useState(false);
   const [step, setStep] = useState<Step | null>(null);
+
+  // the hash is the source of truth, so browser back/forward moves between map and playbooks
+  useEffect(() => {
+    const sync = () => setSelectedId(routeId());
+    const esc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && routeId()) openPlaybook(null);
+    };
+    window.addEventListener('hashchange', sync);
+    window.addEventListener('keydown', esc);
+    return () => {
+      window.removeEventListener('hashchange', sync);
+      window.removeEventListener('keydown', esc);
+    };
+  }, []);
 
   const [nodes, setNodes, onNodesChange] = useNodesState<Node>([]);
   const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>([]);
@@ -27,10 +52,7 @@ export function App() {
         if (!r.ok) throw new Error(`HTTP ${r.status} — run \`pnpm validate\` first`);
         return r.json() as Promise<KbBundle>;
       })
-      .then((b) => {
-        setBundle(b);
-        setSelectedId(b.playbooks[0]?.id ?? '');
-      })
+      .then((b) => setBundle(b))
       .catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)));
   }, []);
 
@@ -40,19 +62,17 @@ export function App() {
   );
 
   useEffect(() => {
-    if (!playbook) return;
-    const { nodes: n, edges: e } = toGraph(playbook);
+    if (!bundle) return;
+    const { nodes: n, edges: e } = playbook ? toGraph(playbook) : toSurfaceGraph(bundle, showTextbook);
     setNodes(n);
     setEdges(e);
     setStep(null);
-  }, [playbook, setNodes, setEdges]);
+  }, [bundle, playbook, showTextbook, setNodes, setEdges]);
 
   const onNodeClick = useCallback((_: unknown, node: Node) => {
-    const data = node.data as { step?: Step; portalTo?: string };
-    if (data.portalTo) {
-      setSelectedId(data.portalTo); // jump through the portal to the target playbook
-      return;
-    }
+    const data = node.data as { step?: Step; portalTo?: string; playbookId?: string };
+    if (data.playbookId) return openPlaybook(data.playbookId); // map -> drill into the step graph
+    if (data.portalTo) return openPlaybook(data.portalTo); // jump through the portal to the target playbook
     setStep(data.step ?? null);
   }, []);
 
@@ -68,31 +88,55 @@ export function App() {
     );
   }
 
-  if (!bundle || !playbook) {
+  if (!bundle) {
     return <div className="fullscreen center muted">Loading kb-bundle.json…</div>;
   }
+  const textbookCount = bundle.playbooks.filter(isTextbook).length;
 
   return (
     <div className="app">
       <header className="topbar">
-        <span className="brand">grimoire</span>
-        <select value={selectedId} onChange={(e) => setSelectedId(e.target.value)}>
-          {bundle.playbooks.map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.id} — {p.title}
-            </option>
-          ))}
-        </select>
-        <span className="legend">
-          <i className="dot" style={{ background: '#16a34a' }} /> on_success
-          <i className="dot" style={{ background: '#ef4444' }} /> on_failure
-          <i className="dot" style={{ background: '#6b7280' }} /> on_completion
-          <i className="dot" style={{ background: '#7c3aed' }} /> handoff
-        </span>
-        <span className="spacer" />
-        <span className={`prov ${playbook.verified_against.provenance}`}>
-          {playbook.verified_against.provenance}
-        </span>
+        <button className="brand" onClick={() => openPlaybook(null)} title="Surface map">
+          grimoire
+        </button>
+        {playbook ? (
+          <>
+            <button className="back" onClick={() => openPlaybook(null)} title="Back to the Surface Map (Esc)">
+              ← Surface map
+            </button>
+            <select value={playbook.id} onChange={(e) => openPlaybook(e.target.value)}>
+              {bundle.playbooks.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.id} — {p.title}
+                </option>
+              ))}
+            </select>
+            <span className="legend">
+              <i className="dot" style={{ background: '#16a34a' }} /> on_success
+              <i className="dot" style={{ background: '#ef4444' }} /> on_failure
+              <i className="dot" style={{ background: '#6b7280' }} /> on_completion
+              <i className="dot" style={{ background: '#7c3aed' }} /> handoff
+            </span>
+            <span className="spacer" />
+            <span className={`prov ${playbook.verified_against.provenance}`}>
+              {playbook.verified_against.provenance}
+            </span>
+          </>
+        ) : (
+          <>
+            <span className="view-title">Surface map</span>
+            <label className="toggle">
+              <input type="checkbox" checked={showTextbook} onChange={(e) => setShowTextbook(e.target.checked)} />
+              show textbook ({textbookCount})
+            </label>
+            <span className="legend">
+              <i className="dot" style={{ background: '#16a34a' }} /> lab_verified
+              <i className="dot" style={{ background: '#f59e0b' }} /> not lab-verified
+              <i className="dash" /> textbook
+              <i className="dash purple" /> handoff
+            </span>
+          </>
+        )}
       </header>
 
       <div className="body">
@@ -103,6 +147,7 @@ export function App() {
             onNodesChange={onNodesChange}
             onEdgesChange={onEdgesChange}
             onNodeClick={onNodeClick}
+            key={playbook ? `pb:${playbook.id}` : `map:${showTextbook}`}
             fitView
             proOptions={{ hideAttribution: true }}
           >
@@ -113,9 +158,43 @@ export function App() {
         </div>
 
         <aside className="inspector">
-          {step ? <StepDetail step={step} /> : <PlaybookDetail playbook={playbook} />}
+          {!playbook ? (
+            <SurfaceDetail bundle={bundle} showTextbook={showTextbook} />
+          ) : step ? (
+            <StepDetail step={step} />
+          ) : (
+            <PlaybookDetail playbook={playbook} />
+          )}
         </aside>
       </div>
+    </div>
+  );
+}
+
+function SurfaceDetail({ bundle, showTextbook }: { bundle: KbBundle; showTextbook: boolean }) {
+  const core = bundle.playbooks.filter((p) => !isTextbook(p));
+  const verified = core.filter((p) => p.verified_against.provenance === 'lab_verified').length;
+  return (
+    <div>
+      <h2>Surface map</h2>
+      <p className="muted">
+        {core.length} core playbooks ({verified} lab_verified) and {bundle.playbooks.length - core.length} textbook,
+        grouped by the first signal family the agent would observe. Textbook playbooks are hidden by default, as in{' '}
+        <code>kb_search</code>.
+      </p>
+      {groupByPillar(bundle, showTextbook).map((g) => (
+        <Field key={g.pillar.id} label={`${g.pillar.label} · ${g.shown.length}`}>
+          <ul className="tight">
+            {g.shown.map((pb) => (
+              <li key={pb.id}>
+                <a href={`#/playbook/${encodeURIComponent(pb.id)}`}>{pb.title}</a>
+              </li>
+            ))}
+            {g.hiddenTextbook > 0 && <li className="muted">+{g.hiddenTextbook} textbook hidden</li>}
+          </ul>
+        </Field>
+      ))}
+      <p className="hint">Click a playbook to open its step graph. Esc or ← Surface map comes back.</p>
     </div>
   );
 }

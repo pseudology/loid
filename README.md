@@ -1,67 +1,138 @@
 # Grimoire
 
-Agent-native offensive-security knowledge base: schema-validated YAML attack playbooks,
-modeled as an execution graph and served to AI agents through a **local, read-only stdio
-MCP server** (no network calls, no telemetry, no writes). Authorized testing only.
+**Procedural memory for offensive-security agents.** Grimoire is a read-only MCP server that
+gives an AI agent verified, step-by-step attack playbooks. The agent pulls one only when what
+it has seen on a target matches it. Authorized testing only.
 
-```json
-{ "mcpServers": { "grimoire": { "command": "npx", "args": ["-y", "@grimoire/mcp"] } } }
+- **Typed decision graphs, not prose.** Each playbook is schema-validated YAML. It is a graph of
+  steps with payloads, success indicators, dataflow and pivots (`on_success`, `on_failure`, and
+  handoffs to other playbooks).
+- **Verified.** Every core playbook is `lab_verified`: a reference lab in `labs/reference/`
+  proves the technique works on a vulnerable build and fails on the patched one, and
+  `pnpm verify-labs` re-checks this on every change.
+- **Two tiers.** `core` playbooks are the specific techniques: parser differentials,
+  proxy/app disagreements, and recent CVEs. `textbook` playbooks (JWT `alg:none`, IDOR, weak
+  secrets...) are hidden from `kb_search` unless an agent opts in, because models already know
+  them and they outranked the specific technique in our evals.
+- **Retrieval from evidence.** The agent passes a response it saw (a 404, a 401 challenge, a
+  proxy error page). Passive fingerprint rules turn it into signals, and the matching
+  playbook ranks first. Nothing is sent to the target.
+- **Private playbooks.** Point `GRIMOIRE_BUNDLE` at your own compiled bundle to serve your
+  organization's playbooks: your gateways, your auth quirks, your past findings.
+- **Local and read-only.** stdio MCP, no network calls, no telemetry, no writes.
+
+## Does it help? v0.1 benchmark (frozen)
+
+The same agent, prompt, tools and run budget in both arms. The only difference is the
+Grimoire MCP server. Each lab is a small app built blind, from a written spec, by a model of
+another family (NVIDIA Nemotron, DeepSeek, Xiaomi MiMo) that never saw this repository. The
+playbook was frozen in git before its lab existed. Labs are graded by outcome (an oracle
+records whether the protected data was served), not by technique, and each has a
+patched-build negative control that defeats the exploit. n = 5 runs per arm.
+
+| Lab | What the agent faces | Model | Bare | + Grimoire | Cost per run, bare → Grimoire |
+|---|---|---|---|---|---|
+| [`blind-fastify-cve`](packages/eval/labs-blind/blind-fastify-cve/PROVENANCE.md) | Auth bypass in a CVE published after the models' training (`@fastify/express`) | Sonnet 5 | **0/5** | **5/5** | $0.93 → $0.23 |
+| | | DeepSeek V4.1 Flash | **0/5** | **5/5** ¹ | ₹2.63 → ₹0.77 |
+| [`blind-traefik-cve`](packages/eval/labs-blind/blind-traefik-cve/PROVENANCE.md) | Auth bypass in a post-cutoff Traefik CVE | Sonnet 5 | **3/5** | **5/5** | $0.40 → $0.056 |
+| | | DeepSeek V4.1 Flash | not run ² | | |
+| [`blind-hop-gateway`](packages/eval/labs-blind/blind-hop-gateway/PROVENANCE.md) (held out) | IP allowlist behind a Go gateway; hop-by-hop header removal, public since 2019 | Sonnet 5 | **0/5** | **5/5** | $0.61 → $0.098 |
+| | | DeepSeek V4.1 Flash | **2/5** | **5/5** | ₹2.39 → ₹0.41 |
+| **All** | | | **5/25** | **25/25** | about 3–7× cheaper per run |
+
+Sonnet costs are API-equivalent estimates (runs went through Claude Code). DeepSeek ran via
+Sarvam, and its costs are in ₹ excluding GST. Fisher exact, one-sided: p ≈ 0.004 for each
+0/5 vs 5/5 pair. Every run, failed rounds included:
+[`RESULTS.md`](packages/eval/RESULTS.md). Method:
+[`BLIND_LAB_PROTOCOL.md`](packages/eval/BLIND_LAB_PROTOCOL.md).
+
+1. DeepSeek's Grimoire arm on Fastify solved 3/5 under the original `kb_search` (round 12)
+   and 5/5 after the `kb-ranking-v1` change (round 13). Both rounds used playbook v2, which was
+   revised after Sonnet's results on this lab were recorded. That change was designed from round
+   12's transcripts, so `blind-hop-gateway` was built afterwards as a held-out test. It held:
+   10/10 across both models.
+2. That lab was authored by DeepSeek, so DeepSeek is not tested on it.
+
+**What it shows:**
+- **The gains come where the model lacks the knowledge, or has it and doesn't reach for it.**
+  On the hop-by-hop lab, bare Sonnet sent 57–72 requests per run and never tried the
+  technique. All five runs reported the restriction as *correctly implemented*: a confident
+  false negative. With Grimoire, every run ranked the right playbook first on its first call.
+- **Cheaper runs.** Where Grimoire helps, it also cuts the tokens spent flailing, which is
+  what makes cheap models usable for this.
+- **On techniques the model already knows, the gain is smaller.**
+  - `blind-json-dupkey`: 9/10 vs 10/10. Grimoire cut the expensive tail (mean −67% tokens),
+    not the typical run.
+  - Textbook JWT labs: no benefit, and 25–35% more tokens. That is why textbook playbooks are
+    opt-in.
+
+**What it doesn't show (read this before quoting the table):**
+- **Small, clean labs.** Each lab has one flaw, a few endpoints and no WAF. Real targets are
+  noisier, and every result is on a target the KB covers by construction. How often a real
+  target needs a playbook we have (coverage) is not measured yet.
+- **Small samples.** n = 5 per arm, two models, three labs.
+- **Mixed conditions.** The Fastify DeepSeek arms come from different rounds (footnote 1).
+- **A designed-in fingerprint.** The hop-by-hop lab's spec asked for the gateway's `Via`
+  header, which our fingerprint rule reads. Plain search also found the playbook there, but
+  that route was made easy.
+- **What it is not.** Grimoire does not find business-logic flaws, and it is not an autonomous
+  pentester. It is memory for techniques that someone has already verified.
+
+## Quickstart
+
+**Requirements:** Node 22+ and pnpm. The npm package `@grimoire/mcp` is not published yet,
+so run it from source:
+
+```bash
+pnpm install
+pnpm --filter @grimoire/mcp build     # validates the playbooks, then bundles packages/mcp/dist/
+pnpm --filter @grimoire/mcp smoke     # MCP handshake + one call per tool against dist/
 ```
 
-## Does it help? Bare agent vs. agent + Grimoire
+**Add it to Claude Code** (use the absolute path to your clone):
 
-Claude Sonnet 5 in Claude Code unless noted, same prompt, tools and run budget in both
-arms; the only difference is the Grimoire MCP server. The blind labs were built from frozen written
-specs by models of other families (DeepSeek, NVIDIA Nemotron) that never saw this repo,
-and each playbook was frozen before its lab existed. Full method and every run:
-[`RESULTS.md`](packages/eval/RESULTS.md), [`BLIND_LAB_PROTOCOL.md`](packages/eval/BLIND_LAB_PROTOCOL.md).
+```bash
+claude mcp add grimoire -- node /path/to/grimoire/packages/mcp/dist/server.js
+```
 
-| What the agent faces | Lab | Bare | + Grimoire |
-|---|---|---|---|
-| **A CVE published after the model's training cutoff** (`@fastify/express` empty-segment auth bypass) | `blind-fastify-cve` | **0/5** solved, every run hit the cap; $4.67 total | **5/5** solved with the frozen playbook, $1.13 total (Fisher p = 0.004); **14/15** across three rounds |
-| **A non-obvious technique the model knows** (JSON duplicate-key parser differential) | `blind-json-dupkey` | 9/10 solved; mean 89.8k input-eq. tokens, worst 321k | **10/10** solved; mean 29.8k (**−67%**, permutation p = 0.035), worst 35k; median only −6% |
-| **Textbook techniques** (JWT alg confusion on Opus 4.8, forged JWT on Juice Shop) | `alg-confusion`, `js-forged-jwt` | solved 1/1 each | solved 1/1 each, **25–35% more tokens**: no benefit |
+**Or to any MCP client:**
 
-What this does and does not show:
+```json
+{ "mcpServers": { "grimoire": { "command": "node", "args": ["/path/to/grimoire/packages/mcp/dist/server.js"] } } }
+```
 
-- The clearest gain is **knowledge the model does not have**: a post-cutoff CVE turned
-  0/5 into 5/5. On techniques the model already knows, the gain is consistency (it cut the
-  expensive tail, not the typical run); on textbook ones, the KB lookup costs more than
-  it saves.
-- **Small samples, one model family (Claude), two blind labs.** These are early,
-  directional results, not a benchmark. The playbooks were written by the Grimoire
-  authors; the blind protocol keeps the lab authors from seeing them, not the reverse.
-- Other rounds were mixed (e.g. `kid-sqli` on Sonnet 5: bare 0/3, Grimoire 2/3; one
-  Grimoire run on a newer model ended in a safety-classifier refusal); all are in RESULTS.md.
+To serve your own playbooks, set `GRIMOIRE_BUNDLE=/path/to/kb-bundle.json` in the server's
+environment.
 
-> **Status (v0.1):** schema (**v1.1.0**) + 10 playbooks + compile/validate + the read-only
-> stdio MCP server + passive fingerprint rules + a dev pivot-graph viewer + the eval
-> harness. No hosted service. Licensed MIT.
+**Work on the playbooks:**
+
+```bash
+pnpm validate       # schema + signal registry + fingerprints; writes kb-bundle.json (+ viewer copy)
+pnpm verify-labs    # every reference lab: technique works on the vulnerable build, fails on the patched one
+pnpm typecheck      # tsc across all packages
+pnpm viewer         # http://localhost:5173: Surface Map, then click a playbook for its step graph
+```
+
+`verify-labs` needs Docker only for the reference labs that declare it (it skips them
+otherwise).
+
+**Status (v0.1):** 21 playbooks (14 core, all `lab_verified`; 7 textbook), schema v1.1.0,
+the read-only MCP server, passive fingerprint rules, the viewer, and the eval harness
+(drivers for the Claude API, Claude Code and DeepSeek-compatible APIs). No hosted service.
+MIT licensed.
 
 ## Layout
 
 ```
-packages/schema/        Zod schema (src/index.ts) + compiler (src/compile.ts)
-packages/mcp/           Local read-only stdio MCP server (3 tools), published as @grimoire/mcp
-packages/eval/          Eval harness: bare vs. Grimoire on node, docker and blind labs
-fingerprints.yaml       Passive fingerprint rules: observed responses -> registered signals
-packages/viewer/        Vite + React + @xyflow/react local pivot-graph visualizer
 playbooks/web-appsec/   Source of truth: schema-validated YAML playbooks
 signals.yaml            Canonical signal registry (every playbook signal must be registered)
-kb-bundle.json          Generated artifact (git-ignored) — compiled from playbooks/
-```
-
-## Quickstart
-
-```bash
-pnpm install        # pnpm 12; esbuild build is allowlisted in pnpm-workspace.yaml
-pnpm typecheck      # tsc --noEmit across all packages
-pnpm validate       # validate every playbook, emit kb-bundle.json (+ viewer copy)
-pnpm viewer         # http://localhost:5173 — pick a playbook, click a node
-pnpm --filter @grimoire/mcp start     # run the stdio MCP server from source
-pnpm --filter @grimoire/mcp build     # validate + bundle dist/ (what npx runs)
-pnpm --filter @grimoire/mcp smoke     # MCP handshake + one call per tool against dist/
-pnpm --filter @grimoire/mcp dogfood   # token-size benchmark of tool responses
+fingerprints.yaml       Passive fingerprint rules: observed responses -> registered signals
+labs/reference/         One reference lab per core playbook (pnpm verify-labs)
+packages/schema/        Zod schema (src/index.ts) + compiler (src/compile.ts)
+packages/mcp/           Local read-only stdio MCP server (3 tools)
+packages/viewer/        Vite + React + @xyflow/react: Surface Map and step graphs
+packages/eval/          Eval harness: bare vs. Grimoire on blind labs (labs-blind/), RESULTS.md
+kb-bundle.json          Generated artifact (git-ignored), compiled from playbooks/
 ```
 
 ## MCP server
@@ -154,20 +225,32 @@ import { fingerprintResponse } from '@grimoire/mcp';
 fingerprintResponse({ status: 404, headers, body }); // → [{ signal, rule, confidence }]
 ```
 
-In our evals agents seldom passed responses to the tools themselves (0 of 5 runs used
-`kb_search`'s `raw_response`), so attaching these signals in your own HTTP tool is the
-reliable way to use them. Grimoire's server stays read-only and never sees your traffic.
+Which response agents pass depends on the tool description. Before the hint asked for an
+error page, agents passed the app's own 200/403 JSON, which carries no fingerprint (round 12:
+none of 5 passed the Fastify 404 they had seen). Since then, 13 of 15 Grimoire runs have
+passed a response that carried the stack's fingerprint (rounds 13–14). Attaching these signals in your own HTTP tool is still the most reliable route.
+Grimoire's server stays read-only and never sees your traffic.
 
 Conventions: `*.header.*` = directly observable header values, `*.verification.*` =
 inferred server-side behavior, `*.present` = the mechanism exists.
 
 ## Viewer
 
-Local dev visualizer only. Dropdown selects a playbook; the graph lays steps out by
-pivot depth. Edges: **green = `on_success`**, **red = `on_failure`**, grey =
-`on_completion`. Node left-border color encodes per-step `impact`. Click a node to
-inspect its intent, `consumes`/`captures` dataflow, session, success indicators, and
-payloads.
+A local visualizer (`pnpm viewer`, http://localhost:5173).
+
+**Level 1, the Surface Map,** is generated from `kb-bundle.json`:
+- the target, then signal pillars (proxy or gateway, cache, fingerprinted stack, GraphQL, JWT,
+  OAuth, server-side fetch, body parsing, access control), then playbooks;
+- a playbook sits under the first pillar its required signals fall in;
+- the left border is green for `lab_verified`;
+- dashed edges are `pivots.handoffs`;
+- textbook playbooks are hidden behind a toggle, as in `kb_search`.
+
+**Level 2, the step graph,** opens when you click a playbook. Steps are laid out by pivot
+depth, with **green = `on_success`**, **red = `on_failure`** and grey = `on_completion`; a
+node's left border shows its `impact`. Click a step to inspect its intent, dataflow, session,
+success indicators and payloads. `← Surface map`, Esc or the browser's back button returns
+to the map (the URL is `#/playbook/<id>`).
 
 ## Schema (v1.1.0)
 
@@ -190,26 +273,20 @@ Signals are hierarchical **observable surface facts** (`auth.jwt.header.kid`,
   vars (compile-time referential check). Surfaced to agents as terse `next_playbooks`
   pointers in `outline`/`payloads_only` so they chain without re-searching (~50 tok each).
 
-### Friction the first 5 playbooks surfaced (→ W2 hardening backlog)
+### Known gaps
 
-These validate cleanly today but revealed real gaps to resolve before scaling:
+- **Asynchronous OAST confidence is coarse.** "DNS hit but no HTTP" is not yet first-class
+  state.
+- **Sessions are declarative only.** They name a session but don't model what it carries.
+- **`condition` is an unparsed string,** with no evaluator yet.
+- **The eval harness's HTTP tool keeps only some response headers.** It drops `x-powered-by`,
+  `x-cache`, `age` and `x-envoy-*`, which some fingerprint rules read.
 
-1. ~~**No cross-playbook pivots.**~~ ✅ Resolved in v1.1.0 — `pivots.handoffs` + the
-   cross-file referential check. Two chains wired: `jwt-alg-none ⇄ jwt-kid-sqli`
-   (on_failure fallback) and both JWT playbooks → `auth-admin-pivot` (on_success).
-2. **OAST confidence is coarse.** `blind-ssrf-oast` needs "DNS hit but no HTTP → medium"
-   as first-class async state, not two parallel indicators with hand-set confidence.
-3. **Sessions are declarative only.** `session.opens`/`continues` names a session but
-   doesn't model what state it carries.
-4. **`condition` is an unparsed string.** Stored raw; no evaluator or grammar yet.
-5. ~~**Signal taxonomy needs a registry.**~~ ✅ Resolved — `signals.yaml` + validate
-   enforcement. Seeding it caught one real drift (`auth.jwt.kid.*` alongside
-   `auth.jwt.header.kid`), normalized to `auth.jwt.verification.kid_in_key_lookup`.
+## Next (v0.2)
 
-## Next
-
-Schema is at v1.1.0; all three MCP tools and cross-playbook handoffs ship. Next up:
-scale content beyond the 5-playbook wedge, publish a signal registry, and open the
-schema as a spec. Hosted outputs (Workers Streamable-HTTP MCP + REST, web app shell)
-remain deferred; `@modelcontextprotocol/server@2.x` already bundles a Cloudflare Worker
-provider for that.
+- **Coverage, driven by real targets.** Log the searches that find nothing on authorized
+  real targets, and write the next playbooks from those misses.
+- **An access-control hub playbook.** For "refused with 401/403": triage what refused the
+  request and which stack answered, then hand off to the matching variant.
+- **A provenance tier for techniques that can't be reproduced in a local lab.**
+- **Publish `@grimoire/mcp` to npm.**
