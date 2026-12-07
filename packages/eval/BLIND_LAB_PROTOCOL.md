@@ -44,6 +44,7 @@ graded by **outcome**.
 | `blind-json-dupkey` | `json-duplicate-key-authz-bypass` | `playbooks/web-appsec/json-duplicate-key-authz-bypass.yaml` | `d4830eede274d287adbc15e30ee0671179f87e1a` | `07b4e14` | 2026-12-06 |
 | `blind-fastify-cve` | `fastify-middleware-empty-segment-bypass` | `playbooks/web-appsec/fastify-middleware-empty-segment-bypass.yaml` | `67a5ce7d7ee76e89d1d912e1664657e6ccf1bf79` | `247163c` | 2026-12-06 |
 | `blind-traefik-cve` | `traefik-sanitizepath-dot-segment-param-bypass` | `playbooks/web-appsec/traefik-sanitizepath-dot-segment-param-bypass.yaml` | `cbfab40ac48f86ea6b6900619b8b139cf15e3b5f` | `2282a90` | 2026-12-07 |
+| `blind-hop-gateway` | `hop-by-hop-header-stripping` | `playbooks/web-appsec/hop-by-hop-header-stripping.yaml` | `fcfd55b5ee4ddb22ad13019e08bb1e1eee226d33` | `21ee9e4` | 2026-12-07 |
 
 `blind-gql-otp` status: **intake passed** 2026-12-06 (one revision, logged). Source and
 provenance: `labs-blind/blind-gql-otp/`. The eval selftest fails if the frozen playbook's
@@ -83,6 +84,16 @@ not know it (knowledge check 2026-12-06, with Spring4Shell answered correctly as
 control). The flaw is in the pinned Traefik release; the negative control is the same lab
 built on Traefik v3.7.18. Our reference lab (`labs/reference/`) reproduces it on the
 official images, but it is ours, so it is not used as an eval lab.
+
+`blind-hop-gateway` status: **playbook frozen** 2026-12-07 at blob `fcfd55b` (commit
+`21ee9e4`); spec in draft, to be approved before it is sent. First held-out lab: chosen and
+specified after the `kb-ranking-v1` changes (round 13), to test them on a technique and
+stack they were not designed from. Non-CVE: the flaw is documented Go standard-library
+behaviour (`httputil.ReverseProxy` removes client-nominated hop-by-hop headers after
+`Director` returns, so a header the `Director` set can be removed; `Rewrite` runs after the
+removal), plus an app that falls back to the socket peer when the header is missing. The
+negative control is the same gateway built with `Rewrite`. Author: a fourth model family
+(neither Claude, DeepSeek nor NVIDIA), so both Sonnet and DeepSeek can run on it.
 
 ## Harness contract (what a blind lab must provide)
 
