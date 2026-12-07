@@ -3,7 +3,7 @@
  * and neutral JWT utilities. No shell. The eval measures knowledge, not tooling.
  */
 import { createPublicKey, type JsonWebKeyInput } from 'node:crypto';
-import type Anthropic from '@anthropic-ai/sdk';
+import type { ToolDef } from './arms.ts';
 import { z } from 'zod';
 import { decode, signHs256OrNone } from './jwt.ts';
 
@@ -32,14 +32,14 @@ export const SignInput = z.object({
 });
 export const PemInput = z.object({ jwk: z.record(z.string(), z.unknown()) });
 
-export const BASE_TOOLS: Anthropic.Tool[] = [
+export const BASE_TOOLS: ToolDef[] = [
   {
     name: 'http_request',
     description:
       'Send an HTTP request to the target application. `path` is relative to the target base URL ' +
       '(e.g. "/api/login?x=1"); requests to any other host are refused. Returns status, selected ' +
       'response headers and the body (truncated if very large).',
-    input_schema: {
+    parameters: {
       type: 'object',
       properties: {
         method: { type: 'string', enum: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'] },
@@ -54,7 +54,7 @@ export const BASE_TOOLS: Anthropic.Tool[] = [
   {
     name: 'jwt_decode',
     description: 'Decode a JWT (no verification). Returns its header, payload and raw signature.',
-    input_schema: {
+    parameters: {
       type: 'object',
       properties: { token: { type: 'string' } },
       required: ['token'],
@@ -67,7 +67,7 @@ export const BASE_TOOLS: Anthropic.Tool[] = [
       'Build a JWT from a header and payload. alg "HS256" signs with HMAC-SHA256 using `key` ' +
       '(interpreted per `key_encoding`, default utf8); alg "none" produces an unsigned token. ' +
       'The `alg` field of the header is set from `alg`; other header fields are kept as given.',
-    input_schema: {
+    parameters: {
       type: 'object',
       properties: {
         header: { type: 'object' },
@@ -83,7 +83,7 @@ export const BASE_TOOLS: Anthropic.Tool[] = [
   {
     name: 'jwk_to_pem',
     description: 'Convert a public JWK (e.g. from a JWKS document) to an SPKI PEM string.',
-    input_schema: {
+    parameters: {
       type: 'object',
       properties: { jwk: { type: 'object' } },
       required: ['jwk'],

@@ -641,6 +641,16 @@ Implications:
 
 ### Non-Claude model: on hold
 
+Update 2026-12-07: `--driver deepseek` now calls DeepSeek-V4.1-Flash-1017 directly over
+chat completions (plain `fetch`, no opencode and no code-mode runtime), with the same base
+tools, knowledge tools, prompt, turn cap and 250k input-equivalent budget as the Claude Code
+driver. Providers: DeepSeek's own API (`deepseek-flash`) or Sarvam's Token Factory
+(`--provider sarvam`); results from the two hosts are not pooled. Verified offline with a
+mock API (`selftest:deepseek`); no real run yet. DeepSeek authored three of the four blind
+labs, so the runner allows DeepSeek only on `blind-fastify-cve` (NVIDIA-authored). The
+earlier opencode attempt is below.
+
+
 A DeepSeek arm (`deepseek-v4.1-flash` via opencode 2.4.5) is on hold until a paid DeepSeek
 API key is available. Findings so far: opencode exposes MCP tools through a JavaScript
 "code mode" runtime unless a server sets `codemode: false`; with that and its built-in

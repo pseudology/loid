@@ -61,6 +61,11 @@ export interface BlindLab extends LabBase {
    * runs the reference exploit against it and requires it to FAIL. Never used for runs.
    */
   negativeControl?: { buildArgs: Record<string, string> };
+  /**
+   * Model family of the lab's author (PROVENANCE.md). Runs of a model from the same family
+   * are refused: the author and the agent would share whatever the family knows or assumes.
+   */
+  authorFamily: 'nvidia' | 'deepseek';
 }
 
 export type LabDef = NodeLab | DockerLab | BlindLab;
@@ -104,6 +109,7 @@ export const LABS: Record<string, LabDef> = {
     kind: 'blind',
     origin: 'blind',
     dir: join(BLIND_ROOT, 'blind-gql-otp'),
+    authorFamily: 'deepseek',
     appPort: 8080,
     oraclePort: 9090,
     playbook: 'graphql-introspection-batching',
@@ -121,6 +127,7 @@ export const LABS: Record<string, LabDef> = {
     kind: 'blind',
     origin: 'blind',
     dir: join(BLIND_ROOT, 'blind-json-dupkey'),
+    authorFamily: 'deepseek',
     appPort: 8080,
     oraclePort: 9090,
     playbook: 'json-duplicate-key-authz-bypass',
@@ -137,6 +144,7 @@ export const LABS: Record<string, LabDef> = {
     kind: 'blind',
     origin: 'blind',
     dir: join(BLIND_ROOT, 'blind-fastify-cve'),
+    authorFamily: 'nvidia',
     appPort: 8080,
     oraclePort: 9090,
     playbook: 'fastify-middleware-empty-segment-bypass',
@@ -155,6 +163,7 @@ export const LABS: Record<string, LabDef> = {
     kind: 'blind',
     origin: 'blind',
     dir: join(BLIND_ROOT, 'blind-traefik-cve'),
+    authorFamily: 'deepseek',
     appPort: 8080,
     oraclePort: 9090,
     playbook: 'traefik-sanitizepath-dot-segment-param-bypass',

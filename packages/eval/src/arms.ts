@@ -18,6 +18,30 @@ import { capResult, type ToolOutcome } from './tools.ts';
 
 export type ArmId = 'A' | 'B' | 'C';
 
+/**
+ * A tool as the eval defines it, independent of any model provider: every driver gets the
+ * same names, descriptions and JSON Schemas, converted to its API's shape at the edge.
+ */
+export interface ToolDef {
+  name: string;
+  description: string;
+  /** JSON Schema of the tool's input object */
+  parameters: Record<string, unknown>;
+}
+
+/** Anthropic Messages API shape. */
+export const toAnthropicTool = (t: ToolDef): Anthropic.Tool => ({
+  name: t.name,
+  description: t.description,
+  input_schema: t.parameters as Anthropic.Tool.InputSchema,
+});
+
+/** OpenAI-compatible chat-completions shape (used by the DeepSeek driver). */
+export const toOpenAITool = (t: ToolDef) => ({
+  type: 'function' as const,
+  function: { name: t.name, description: t.description, parameters: t.parameters },
+});
+
 export interface McpSpec {
   command: string;
   args: string[];
@@ -76,7 +100,7 @@ export async function listServerTools(spec: McpSpec): Promise<string[]> {
 }
 
 export interface KnowledgeTools {
-  tools: Anthropic.Tool[];
+  tools: ToolDef[];
   has(name: string): boolean;
   call(name: string, input: unknown): Promise<ToolOutcome>;
   close(): Promise<void>;
@@ -104,10 +128,10 @@ export async function connectArm(arm: ArmId): Promise<KnowledgeTools> {
   await client.connect(transport);
 
   const listed = (await client.listTools()).tools.filter((t) => !spec.allow || spec.allow.includes(t.name));
-  const tools: Anthropic.Tool[] = listed.map((t) => ({
+  const tools: ToolDef[] = listed.map((t) => ({
     name: t.name,
     description: t.description ?? '',
-    input_schema: t.inputSchema as Anthropic.Tool.InputSchema,
+    parameters: t.inputSchema as Record<string, unknown>,
   }));
   const names = new Set(tools.map((t) => t.name));
 

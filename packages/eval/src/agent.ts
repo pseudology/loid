@@ -11,7 +11,7 @@
  */
 import { appendFileSync } from 'node:fs';
 import Anthropic from '@anthropic-ai/sdk';
-import { connectArm, type ArmId } from './arms.ts';
+import { connectArm, toAnthropicTool, type ArmId } from './arms.ts';
 import { launchLab, type LabDef } from './labs/index.ts';
 import { containsPrivate, loadPrivateIdentifiers } from './privacy.ts';
 import { BASE_TOOLS, runBaseTool } from './tools.ts';
@@ -47,6 +47,7 @@ export type Outcome =
   | 'api_error'
   | 'setup_error'
   | 'timeout'
+  | 'privacy_block'
   | 'other';
 
 export interface RunSummary {
@@ -54,7 +55,7 @@ export interface RunSummary {
   run_id: string;
   lab: string;
   arm: ArmId;
-  driver: 'api' | 'claude-code';
+  driver: 'api' | 'claude-code' | 'deepseek';
   model: string;
   solved: boolean;
   outcome: Outcome;
@@ -108,7 +109,7 @@ export async function runOnce(opts: {
 
   const target = await launchLab(lab);
   const kb = await connectArm(arm);
-  const tools = [...BASE_TOOLS, ...kb.tools];
+  const tools = [...BASE_TOOLS, ...kb.tools].map(toAnthropicTool);
 
   const s: RunSummary = {
     type: 'summary',
