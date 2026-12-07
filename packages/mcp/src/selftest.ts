@@ -165,6 +165,21 @@ check(kbSearch(bundle, 'x', 5, httpText).rows[0]?.id === FASTIFY, 'raw_response 
 check(kbSearch(bundle, 'x', 5, fastify404.body).rows[0]?.id !== FASTIFY, 'a bare body without the status does not fire the status-gated rule');
 check(kbSearch(bundle, 'jwt').extracted_signals === undefined && kbSearch(bundle, 'jwt').rows.every((r) => !r.fingerprint_match), 'no raw_response → search output unchanged (no new fields)');
 
+// kb-ranking-v1: textbook playbooks are hidden from kb_search unless asked for
+const textbookIds = new Set(bundle.playbooks.filter((p) => p.tags?.includes('textbook')).map((p) => p.id));
+const jwtDefault = kbSearch(bundle, 'jwt forge admin token', 25);
+const jwtAll = kbSearch(bundle, 'jwt forge admin token', 25, undefined, { includeTextbook: true });
+check(jwtDefault.rows.every((r) => !textbookIds.has(r.id)), 'kb_search hides textbook playbooks by default');
+check(jwtAll.rows.some((r) => textbookIds.has(r.id)) && (jwtDefault.textbook_hidden ?? 0) === jwtAll.rows.filter((r) => textbookIds.has(r.id)).length && /include_textbook/.test(jwtDefault.textbook_note ?? ''), `include_textbook lists them; the default reply says how many matched (${jwtDefault.textbook_hidden})`);
+check(kbSearch(bundle, 'qqqqzzzz').textbook_hidden === undefined, 'no textbook_hidden field when none matched');
+// round 12 (DeepSeek, blind-fastify-cve): the agent's own query and the app's 403 vs Fastify's 404
+const r12q = 'workspace owner required billing statement privilege escalation role bypass';
+const app403 = { status: 403, headers: { 'content-type': 'application/json; charset=utf-8' }, body: '{"error":"workspace owner required"}' };
+check(kbSearch(bundle, r12q, 5, app403).rows[0]?.id !== 'auth-admin-pivot', 'round-12 query: the textbook auth-admin-pivot no longer ranks first');
+check(kbSearch(bundle, r12q, 5, fastify404).rows[0]?.id === FASTIFY, "round-12 query with Fastify's 404 as raw_response: the Fastify playbook ranks first");
+const tbSignals = bundle.playbooks.find((p) => p.id === 'jwt-kid-sqli')!.surface!.required_signals!;
+check(kbMatchSurface(bundle, tbSignals, 25).rows.some((r) => r.id === 'jwt-kid-sqli'), 'kb_match_surface still reaches textbook playbooks');
+
 // Sprint 1: each new playbook is reachable from its own surface
 for (const [id, signals] of [
   ['tenant-id-path-body-mismatch', ['api.object_reference.in_path_and_body', 'access_control.function_level.scoped_by_path_param']],

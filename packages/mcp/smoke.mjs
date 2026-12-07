@@ -46,8 +46,10 @@ try {
   const names = tools.map((t) => t.name).sort().join(',');
   check(names === 'kb_get_playbook,kb_match_surface,kb_search', `tools/list → ${names}`);
   check(tools.every((t) => t.annotations?.readOnlyHint === true), 'every tool is annotated read-only');
-  const s = await call('kb_search', { query: 'jwt' });
-  check(s.count > 0, `kb_search("jwt") → ${s.count} rows (the shipped bundle loaded)`);
+  const hiddenOnly = await call('kb_search', { query: 'jwt' });
+  check(hiddenOnly.count === 0 && hiddenOnly.textbook_hidden > 0, `kb_search("jwt") hides textbook playbooks by default (${hiddenOnly.textbook_hidden} hidden)`);
+  const s = await call('kb_search', { query: 'jwt', include_textbook: true });
+  check(s.count > 0, `kb_search("jwt", include_textbook) → ${s.count} rows (the shipped bundle loaded)`);
   const fp = await call('kb_search', {
     query: 'billing',
     raw_response: 'HTTP/1.1 404 Not Found\r\ncontent-type: application/json\r\n\r\n{"message":"Route GET:/x not found","error":"Not Found","statusCode":404}',

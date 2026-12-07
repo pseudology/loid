@@ -77,6 +77,9 @@ export interface SearchResult {
   rows: SearchRow[];
   /** signals extracted passively from raw_response (when one was given) */
   extracted_signals?: ExtractedSignal[];
+  /** textbook playbooks that matched but were left out (include_textbook was false) */
+  textbook_hidden?: number;
+  textbook_note?: string;
 }
 
 /**
@@ -89,10 +92,11 @@ export function kbSearch(
   query: string,
   limit = 5,
   rawResponse?: RawResponse | string,
+  opts: { includeTextbook?: boolean } = {},
 ): SearchResult {
   const q = terms(query);
   const extracted = rawResponse !== undefined ? extractSignals(bundle.fingerprints ?? [], toRawResponse(rawResponse)) : undefined;
-  const scored = bundle.playbooks
+  const all = bundle.playbooks
     .map((pb) => {
       const hay = terms(haystack(pb));
       const counts = new Map<string, number>();
@@ -110,7 +114,13 @@ export function kbSearch(
       }
       return { pb, score, fp };
     })
-    .filter((x) => x.score > 0 || x.fp)
+    .filter((x) => x.score > 0 || x.fp);
+  // textbook playbooks (well-known techniques) are hidden by default: on generic access-control
+  // queries they outranked the specific technique the target needed (eval round 12)
+  const isTextbook = (pb: Playbook) => pb.tags?.includes('textbook') === true;
+  const hidden = opts.includeTextbook ? 0 : all.filter((x) => isTextbook(x.pb)).length;
+  const scored = all
+    .filter((x) => opts.includeTextbook || !isTextbook(x.pb))
     .sort(
       (a, b) =>
         Number(!!b.fp) - Number(!!a.fp) ||
@@ -135,6 +145,7 @@ export function kbSearch(
       ...(fp ? { fingerprint_match: fp } : {}),
     })),
     ...(extracted !== undefined ? { extracted_signals: extracted } : {}),
+    ...(hidden ? { textbook_hidden: hidden, textbook_note: 'well-known (textbook) playbooks also matched; pass include_textbook: true to list them' } : {}),
   };
 }
 

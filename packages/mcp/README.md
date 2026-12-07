@@ -11,9 +11,12 @@ Claude Code: `claude mcp add grimoire -- npx -y @grimoire/mcp`
 
 ## Tools
 
-- `kb_search(query, raw_response?, limit?)`: lexical search returning pointer rows. Pass a
-  response you observed (a 404, an error page, a login response) as `raw_response`, as
-  `{status, headers, body}` or a string; playbooks whose required signals it shows rank first.
+- `kb_search(query, raw_response?, limit?, include_textbook?)`: lexical search returning
+  pointer rows. Pass an error page the server stack produced (a 404 for a path that does not
+  exist, a 401 challenge, a 5xx or stack trace) as `raw_response`, as `{status, headers, body}`
+  or a string; playbooks whose required signals it shows rank first. The app's own 200/403
+  JSON rarely carries a fingerprint. Textbook playbooks (well-known techniques) are left out
+  unless `include_textbook: true`; the reply's `textbook_hidden` says how many matched.
 - `kb_match_surface(signals?, raw_response?, limit?)`: playbooks whose required surface
   signals are all observed, plus near misses with the signals still to confirm.
 - `kb_get_playbook(id, format?)`: one playbook at a disclosure level (`preconditions_only`,

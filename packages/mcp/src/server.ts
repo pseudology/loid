@@ -22,13 +22,16 @@ function build(): McpServer {
     {
       title: 'Search attack playbooks',
       description:
-        'TIP: pass the most telling response you have seen from the target (a 404, an error ' +
-        'page, a login or token response) as raw_response, either {status, headers, body} or ' +
-        'the raw text / JSON your HTTP tool returned. Passive fingerprint rules read it (server ' +
-        'framework, JWT header fields, GraphQL, verbose errors; nothing is sent to the target) ' +
-        'and playbooks whose required signals it shows rank FIRST, tagged with fingerprint_match ' +
-        '(signals, rules that fired, missing_signals to confirm). ' +
-        'Otherwise a lexical search over the offensive-security KB. Returns POINTER ROWS ONLY ' +
+        'TIP: pass an error page the SERVER STACK generated as raw_response: a 404 for a path that ' +
+        'does not exist, a 401 auth challenge, or a server/proxy error page (5xx, stack trace). ' +
+        'Those carry the framework and proxy fingerprints. The application\'s own 200 or 403 JSON ' +
+        '(e.g. {"error":"..."}) usually carries none; if you have not seen an error page yet, ' +
+        'request a path that cannot exist and pass that response. Give {status, headers, body} or ' +
+        'the raw text / JSON your HTTP tool returned. Passive fingerprint rules read it (nothing ' +
+        'is sent to the target) and playbooks whose required signals it shows rank FIRST, tagged ' +
+        'with fingerprint_match (signals, rules that fired, missing_signals to confirm). ' +
+        'Otherwise a lexical search over the offensive-security KB. Well-known (textbook) ' +
+        'techniques are left out unless include_textbook is true. Returns POINTER ROWS ONLY ' +
         '(id, title, one_line, surface_match, confidence). Use surface_match to judge ' +
         'whether a playbook applies to your target, then call kb_get_playbook for detail.',
       inputSchema: z.object({
@@ -43,14 +46,24 @@ function build(): McpServer {
             z.string(),
           ])
           .optional()
-          .describe('a response you observed: {status, headers, body}, or the raw HTTP text / tool JSON as a string'),
+          .describe(
+            'an error page you observed, best a 404, a 401 challenge or a server/proxy error page ' +
+              '(not the app\'s own 200/403 JSON): {status, headers, body}, or the raw HTTP text / tool JSON as a string',
+          ),
         limit: z.number().int().positive().max(25).optional().describe('max rows (default 5)'),
+        include_textbook: z
+          .boolean()
+          .optional()
+          .describe('also list well-known textbook playbooks (JWT alg:none, IDOR, weak secrets...); default false'),
       }),
       annotations: { readOnlyHint: true, openWorldHint: false },
     },
-    async ({ query, raw_response, limit }) => ({
+    async ({ query, raw_response, limit, include_textbook }) => ({
       content: [
-        { type: 'text', text: JSON.stringify(kbSearch(bundle, query, limit ?? 5, raw_response), null, 2) },
+        {
+          type: 'text',
+          text: JSON.stringify(kbSearch(bundle, query, limit ?? 5, raw_response, { includeTextbook: include_textbook === true }), null, 2),
+        },
       ],
     }),
   );

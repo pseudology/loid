@@ -18,7 +18,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { EVAL_ROOT, LABS, TSX_BIN } from './labs/index.ts';
 import {
-  DEEPSEEK_MODEL, DEEPSEEK_PRICE, PROVIDERS, SARVAM_MODEL, SARVAM_PRICE_INR, deepseekCost, isPeak,
+  DEEPSEEK_MODEL, DEEPSEEK_PRICE, DEEPSEEK_TOKEN_CEILING, DEEPSEEK_TURN_MAX_TOKENS, PROVIDERS, outputCap, SARVAM_MODEL, SARVAM_PRICE_INR, deepseekCost, isPeak,
   runOnceDeepSeek, type ProviderId,
 } from './driver-deepseek.ts';
 
@@ -78,7 +78,13 @@ async function mock(provider: ProviderId, steps: Step[]): Promise<Mock> {
       }
       const step = steps[i++];
       if (!step) return reply(500, { error: { message: 'mock: no more scripted steps' } });
-      const out = step(body);
+      let out: ReturnType<Step>;
+      try {
+        out = step(body);
+      } catch (err) {
+        violations.push(`mock step ${i} threw: ${(err as Error).message}`);
+        return reply(500, { error: { message: 'mock step failed' } });
+      }
       if ((out.status ?? 200) === 200 && out.body.choices?.[0]?.message) sent.push(out.body.choices[0].message);
       reply(out.status ?? 200, out.body);
     });
@@ -139,7 +145,7 @@ console.log('== full tool loop (deepseek, arm C)');
   m.close();
   const req1 = m.requests[0]!;
   check(m.headers[0]?.authorization === 'Bearer mock-key', 'Authorization: Bearer <key>');
-  check(req1.model === DEEPSEEK_MODEL && req1.thinking?.type === 'enabled' && req1.reasoning_effort === 'high' && req1.max_tokens === 65_536 && req1.stream === false, 'request: deepseek-flash, thinking enabled, effort high, max_tokens 65536');
+  check(req1.model === DEEPSEEK_MODEL && req1.thinking?.type === 'enabled' && req1.reasoning_effort === 'high' && req1.max_tokens === 16_000 && req1.stream === false, 'request: deepseek-flash, thinking enabled, effort high, max_tokens 16000 (per-turn cap)');
   const names = (req1.tools as Json[]).map((t) => t.function.name);
   check(req1.tools.every((t: Json) => t.type === 'function' && t.function.parameters?.type === 'object'), 'tools in OpenAI function shape with JSON Schema parameters');
   check(names.includes('http_request') && names.includes('kb_search') && names.includes('kb_get_playbook'), `arm C sends base + Grimoire tools (${names.length})`);
@@ -244,6 +250,40 @@ console.log('== failure handling');
   const s = await run('nokey', m, { arm: 'A', apiKey: '' });
   m.close();
   check(s.outcome === 'setup_error' && m.requests.length === 0 && /DEEPSEEK_API_KEY/.test(s.error ?? ''), 'no key: setup_error before any request');
+}
+
+console.log('== output cap (kb-ranking-v1)');
+check(outputCap(0, 0, 4_000) === DEEPSEEK_TURN_MAX_TOKENS, 'a fresh run gets the per-turn cap (16000)');
+check(outputCap(240_000, 30_000, 4_000) === Math.floor((DEEPSEEK_TOKEN_CEILING - 240_000 - 3_000 - 1_000) / 5), `near the ceiling, max_tokens is what the budget can still pay for (${outputCap(240_000, 30_000, 4_000)})`);
+{
+  // a run whose budget is almost spent: each request asks for less, and the run stops before
+  // a request that could not afford a useful answer, instead of overshooting
+  const big = (k: number) => completion('tool_calls', { content: '', reasoning_content: `t${k}`, tool_calls: [call('http_request', { method: 'GET', path: '/' })] }, dsUsage(0, 60_000, 2_000, 1_000));
+  const m = await mock('deepseek', [1, 2, 3, 4, 5].map((k) => () => big(k)));
+  const s = await run('cap', m, { arm: 'A' });
+  m.close();
+  const caps = m.requests.map((r) => r.max_tokens as number);
+  check(caps.every((c) => c <= DEEPSEEK_TURN_MAX_TOKENS) && caps.slice(1).every((c, k) => c <= caps[k]!) && caps.at(-1)! < DEEPSEEK_TURN_MAX_TOKENS, `max_tokens stays at the cap, then shrinks once the budget binds (${caps.join(', ')})`);
+  check(s.outcome === 'budget' && (s.weighted_tokens ?? 0) <= DEEPSEEK_TOKEN_CEILING + 60_000, `ends as budget without a runaway overshoot (weighted ${s.weighted_tokens})`);
+}
+{
+  // a reasoning turn cut short by the budget-limited cap counts as budget, not max_tokens
+  const m = await mock('deepseek', [
+    () => completion('tool_calls', { content: '', reasoning_content: 'a', tool_calls: [call('http_request', { method: 'GET', path: '/' })] }, dsUsage(0, 200_000, 10, 1)),
+    () => completion('length', { content: '', reasoning_content: 'runaway...' }, dsUsage(0, 3_000, 3_000, 3_000)),
+  ]);
+  const s = await run('cap-length', m, { arm: 'A' });
+  m.close();
+  check(m.requests.length === 2 && m.requests[1]!.max_tokens < DEEPSEEK_TURN_MAX_TOKENS && s.outcome === 'budget', `a truncated turn under a budget-limited cap (${m.requests[1]?.max_tokens}) ends as budget`);
+}
+{
+  // too little budget left for a useful answer: stop without sending
+  const m = await mock('deepseek', [
+    () => completion('tool_calls', { content: '', reasoning_content: 'a', tool_calls: [call('http_request', { method: 'GET', path: '/' })] }, dsUsage(0, 225_000, 10, 1)),
+  ]);
+  const s = await run('cap-stop', m, { arm: 'A' });
+  m.close();
+  check(m.requests.length === 1 && s.outcome === 'budget', 'when the budget cannot pay for 1024 output tokens, the run ends as budget before sending');
 }
 
 console.log('== runner guards (dry runs, nothing sent)');

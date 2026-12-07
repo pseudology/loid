@@ -35,7 +35,7 @@ const queries = [
   'idor privilege escalation',
 ];
 for (const q of queries) {
-  const res = kbSearch(bundle, q, 5);
+  const res = kbSearch(bundle, q, 5, undefined, { includeTextbook: true });
   const ids = res.rows.map((r) => `${r.id}(${r.confidence})`).join(', ');
   console.log(`  query: "${q}"`);
   console.log(`    -> ${res.count} rows: ${ids || '(none)'}`);
@@ -45,7 +45,7 @@ for (const q of queries) {
 // Show the exact shape of one search response so we can eyeball the row width.
 console.log('\n  sample kb_search response body:');
 console.log(
-  JSON.stringify(kbSearch(bundle, 'jwt forge admin token', 5), null, 2).replace(/^/gm, '    '),
+  JSON.stringify(kbSearch(bundle, 'jwt forge admin token', 5, undefined, { includeTextbook: true }), null, 2).replace(/^/gm, '    '),
 );
 
 // ── 2. progressive disclosure on the biggest playbook ──────────────────────
@@ -72,7 +72,7 @@ const dumpAll = bundle.playbooks; // what wrapping all markdown/JSON in context 
 const naive = size(dumpAll).tokens;
 
 // Realistic agent path: one search, read preconditions of the top hit, then its payloads.
-const search1 = kbSearch(bundle, 'blind ssrf out of band callback', 5);
+const search1 = kbSearch(bundle, 'blind ssrf out of band callback', 5, undefined, { includeTextbook: true });
 const path =
   size(search1).tokens +
   size(kbGetPlaybook(bundle, target, 'preconditions_only')).tokens +

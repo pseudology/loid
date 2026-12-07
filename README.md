@@ -69,11 +69,15 @@ pnpm --filter @grimoire/mcp dogfood   # token-size benchmark of tool responses
 Three read-only, progressive-disclosure tools over `kb-bundle.json` (zero telemetry,
 zero writes), served over stdio via `@modelcontextprotocol/server@2.x`:
 
-- **`kb_search(query, raw_response?, limit?)`** — lexical search, returns POINTER ROWS ONLY
-  (`id, title, one_line, surface_match, confidence`). With `raw_response` (an object
-  `{status, headers, body}`, or the raw HTTP text / the http tool's JSON as a string),
-  playbooks whose required signals the response shows rank **first**, each tagged with
-  `fingerprint_match` (`signals`, `rules` that fired, `missing_signals` to confirm).
+- **`kb_search(query, raw_response?, limit?, include_textbook?)`** — lexical search, returns
+  POINTER ROWS ONLY (`id, title, one_line, surface_match, confidence`). With `raw_response`
+  (an object `{status, headers, body}`, or the raw HTTP text / the http tool's JSON as a
+  string), playbooks whose required signals the response shows rank **first**, each tagged
+  with `fingerprint_match` (`signals`, `rules` that fired, `missing_signals` to confirm).
+  Pass an error page the server stack produced (404, 401 challenge, 5xx); the app's own
+  200/403 JSON rarely carries a fingerprint. Textbook playbooks are hidden unless
+  `include_textbook: true` (the reply counts them in `textbook_hidden`); `kb_match_surface`
+  and `kb_get_playbook` always reach them.
 - **`kb_get_playbook(id, format?)`** — four disclosure tiers, cheapest first:
   `preconditions_only` (~20% of full: applicability — target + surface + variable names) ·
   `outline` (~38%: step intents + pivots, the attack shape) ·

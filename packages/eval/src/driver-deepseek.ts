@@ -72,8 +72,26 @@ export const SARVAM_BASE_URL = 'https://api.sarvam.ai/v2';
 export const SARVAM_MODEL = 'deepseekv4.1-flash-1017';
 /** ₹ per 1M tokens, excluding GST (introductory pricing, through the end of 2026) */
 export const SARVAM_PRICE_INR = { input: 14, cached: 0.25, output: 55 } as const;
-/** the docs' thinking-mode default; the eval asks for it explicitly */
-export const DEEPSEEK_MAX_TOKENS = 65_536;
+/**
+ * Per-request output cap (reasoning + answer share it). Round 12 ran with the docs' 64k
+ * thinking default, and one runaway reasoning turn spent 65,536 tokens, twice the run budget.
+ * 16k is the Claude api driver's MAX_TOKENS; DeepSeek's largest ordinary turn in round 12 was
+ * 5.2k. Each request also gets at most the budget that remains (see outputCap).
+ */
+export const DEEPSEEK_TURN_MAX_TOKENS = 16_000;
+/** below this much remaining output, the run ends as `budget` instead of sending a starved request */
+export const DEEPSEEK_MIN_TURN_TOKENS = 1_024;
+
+/**
+ * max_tokens for the next request: the per-turn cap, or what the remaining budget can pay for
+ * once the request's own input is counted (estimated: the previous prompt, now mostly cached,
+ * plus the new messages as uncached, at ~4 characters per token). Output weighs 5.
+ */
+export function outputCap(weighted: number, lastPromptTokens: number, newChars: number): number {
+  const estInput = lastPromptTokens * WEIGHTS.cache_read + newChars / 4;
+  const affordable = Math.floor((DEEPSEEK_TOKEN_CEILING - weighted - estInput) / WEIGHTS.output);
+  return Math.min(DEEPSEEK_TURN_MAX_TOKENS, affordable);
+}
 /**
  * Same work budget as the Claude Code driver: 250k input-equivalent tokens with the SAME
  * weights (cache hit 0.1, uncached input 1, output 5), so both families get the same amount
@@ -267,6 +285,9 @@ export async function runOnceDeepSeek(opts: {
   const models = new Set<string>();
   let cost = 0;
   let weighted = 0;
+  let lastPromptTokens = 0;
+  /** messages already sent once (the next request's new, uncached part starts here) */
+  let sentCount = 0;
   const finish = (outcome: Outcome, error?: string) => {
     s.outcome = outcome;
     if (error) s.error = error;
@@ -312,6 +333,13 @@ export async function runOnceDeepSeek(opts: {
         finish('budget');
         break;
       }
+      const newChars = JSON.stringify(messages.slice(sentCount)).length;
+      const maxTokens = outputCap(weighted, lastPromptTokens, newChars);
+      if (maxTokens < DEEPSEEK_MIN_TURN_TOKENS) {
+        log({ type: 'budget_stop', run_id: runId, weighted_tokens: Math.round(weighted), max_tokens_affordable: maxTokens });
+        finish('budget');
+        break;
+      }
       // privacy: nothing that contains one of the operator's identifiers ever leaves the machine
       if (containsPrivate(JSON.stringify(messages), privateIds)) {
         log({ type: 'privacy_block', run_id: runId, turn: s.turns + 1 });
@@ -324,14 +352,16 @@ export async function runOnceDeepSeek(opts: {
       const res = await complete(
         url,
         provider.headers(apiKey),
-        { model: provider.model, messages, tools, ...provider.thinking, max_tokens: DEEPSEEK_MAX_TOKENS, stream: false },
+        { model: provider.model, messages, tools, ...provider.thinking, max_tokens: maxTokens, stream: false },
         deadline.signal,
       );
+      sentCount = messages.length;
       s.turns += 1;
       if (peak) s.peak_requests += 1;
       else s.offpeak_requests += 1;
       const u = res.usage ?? {};
       const { hit, miss } = promptSplit(u);
+      lastPromptTokens = hit + miss;
       s.input_tokens += hit + miss;
       s.cache_read_tokens = (s.cache_read_tokens ?? 0) + hit;
       s.output_tokens += u.completion_tokens ?? 0;
@@ -345,7 +375,7 @@ export async function runOnceDeepSeek(opts: {
       const msg = choice?.message;
       const calls = msg?.tool_calls ?? [];
       log({
-        type: 'turn', run_id: runId, turn: s.turns, finish_reason: choice?.finish_reason ?? null, model: res.model,
+        type: 'turn', run_id: runId, turn: s.turns, finish_reason: choice?.finish_reason ?? null, model: res.model, max_tokens: maxTokens,
         peak, usage: u, reasoning_chars: (msg?.reasoning_content ?? '').length, tools: calls.map((c) => c.function?.name),
       });
       if (!msg) throw new ApiError('response has no message');
@@ -362,7 +392,9 @@ export async function runOnceDeepSeek(opts: {
         break;
       }
       if (reason === 'length') {
-        finish('max_tokens'); // a truncated turn may hold a partial tool call; don't execute it
+        // a truncated turn may hold a partial tool call; don't execute it. Cut short by the
+        // remaining budget rather than the per-turn cap: the run is out of budget.
+        finish(maxTokens < DEEPSEEK_TURN_MAX_TOKENS ? 'budget' : 'max_tokens');
         break;
       }
       if (reason !== 'tool_calls' || calls.length === 0) {
