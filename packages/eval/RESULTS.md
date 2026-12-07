@@ -595,6 +595,73 @@ Two kinds of post-cutoff advisory now show different effects:
 | The technique itself is new | Fastify, round 8 | 0/5 | 5/5 | Capability |
 | The component is new, the technique old | Traefik, this round | 3/5 | 5/5 | Cost and reliability |
 
+## Round 12: DeepSeek-V4.1-Flash-1017 (via Sarvam), blind-fastify-cve (2026-12-07, results `2026-12-07T17-08-20-208Z-sarvam-playbook-v2`)
+
+First non-Claude model. Setup:
+- **Model and host:** `deepseekv4.1-flash-1017`, served by Sarvam's Token Factory and called
+  through `--driver deepseek --provider sarvam`. Thinking mode at high effort.
+- **Same conditions as the Claude runs:** prompt, tools, 40-turn cap, 20-minute limit, and a
+  250k input-equivalent token budget with the Claude Code driver's weights.
+- **Code and condition:** code `a02c76e`, condition `sarvam-playbook-v2`. The Grimoire arm
+  used the Fastify playbook **v2** (it adds the route-confirmation rule); the Claude results
+  in round 8 used the frozen v1.
+- **Blindness:** the lab's author was an NVIDIA model, so the lab is blind for DeepSeek.
+- **Smoke run:** one bare run beforehand confirmed that Sarvam accepts the earlier
+  `reasoning_content` being passed back. Every response came from the requested model.
+
+| n = 5 per arm | A bare | C Grimoire |
+|---|---|---|
+| Solved | **0/5** | **3/5** |
+| Outcome | budget ×5 | solved ×3; budget ×1; `max_tokens` ×1 |
+| Cost per run (₹, excl. GST) | 2.51–2.79 (mean 2.63) | 0.71, 1.54, 1.83 solved; 2.60, 5.69 not solved (mean 2.47) |
+| Total | ₹13.14 | ₹12.37 |
+| First Grimoire call (tool call no.) | n/a | 14, 28, 29, 60, 74 |
+
+Statistics: one-sided Fisher exact p = 10/120 ≈ 0.08, not significant at n = 5.
+
+**What the transcripts show:**
+
+1. **Retrieval was the weak link, not the playbook.**
+   - Two of the three solves came after reading the Fastify playbook (C-1, C-4). The empty
+     segment followed 1–2 calls later.
+   - C-2 and C-3 never opened it. For both, `kb_search` ranked the textbook
+     `auth-admin-pivot` first, and the Fastify playbook did not appear in the top four.
+   - C-5 solved without it. After reading `auth-admin-pivot` and
+     `tenant-id-path-body-mismatch`, it fuzzed the workspace segment (`__proto__`, `%20`,
+     then empty) and found `//` on its own. This solve cannot be credited to the playbook's
+     technique.
+2. **Every Grimoire run passed `raw_response`, but never the response that identifies
+   Fastify.** Each run sent the app's own 403 (`workspace owner required`) or a 200 JSON
+   body; neither carries a fingerprint. Every run had seen Fastify's default 404 (3 to 14
+   times) before its first Grimoire call, so the hook works only if the agent chooses the
+   right response to pass.
+3. **DeepSeek asked Grimoire late:** at calls 14–74. In round 11, Sonnet asked by call 3–5.
+4. **Bare DeepSeek behaved like bare Sonnet** (0/5 in round 8).
+   - It never sent an empty workspace segment.
+   - Two runs sent `//` in the wrong place (`billing//statement`).
+   - The runs spent their budgets on proxy headers, role parameters, prototype keys,
+     encoding variants, and about 40 guesses at the owner's password.
+5. **One runaway turn (C-3):** its last request produced 65,536 tokens of reasoning (about
+   250k characters), hit `max_tokens` and cost ₹3.6 on its own. That took the run to 535k
+   weighted tokens, more than twice the budget.
+   - **Harness gap:** the budget is checked only before each request, and one thinking-mode
+     turn can spend up to 65,536 × 5 weighted tokens.
+   - The run was a failure either way.
+   - Fix for later rounds (it changes the condition): cap each request's `max_tokens` at the
+     budget remaining.
+6. **Host behaviour:** contrary to Sarvam's docs, the model made up to 8 tool calls per
+   turn. Both arms are affected equally, because the budget counts tokens, not turns.
+
+Reading (n = 5 per arm, one non-Claude model, one host):
+- **The direction holds in a second model family:** a bare agent did not find this
+  post-cutoff bypass (0/5 here, 0/5 for Sonnet), and with Grimoire it sometimes did (3/5).
+- **The effect is weaker than with Sonnet** (5/5 in rounds 8–10), and the loss is in
+  retrieval. DeepSeek queried late, passed the wrong response as `raw_response`, and lexical
+  search ranked a textbook playbook first.
+- **Not yet shown:** the result on DeepSeek's own API, any DeepSeek result on a second lab
+  (the other three blind labs were authored by DeepSeek), and a version of this comparison
+  without the playbook-v2 confound.
+
 ### Harness defect found in round 8: the token ceiling did not count output
 
 Mid-run, Claude Code reports only a placeholder output count per message (A-1 above: 181
