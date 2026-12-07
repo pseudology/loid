@@ -717,6 +717,71 @@ Reading (n = 5, one model, one host, one lab):
   - The kb-ranking-v1 changes were designed after reading round 12's transcripts on this same
     lab. A lab built after the change is needed to show this is not fitted to Fastify.
 
+## Round 14: held-out blind lab `blind-hop-gateway`, Sonnet 5 and DeepSeek (2026-12-07/08, results `2026-12-07T19-05-58-602Z-kb-ranking-v1` and `2026-12-07T19-45-18-656Z-sarvam-kb-ranking-v1`)
+
+Setup:
+- **Code** `35264db`, frozen playbook `hop-by-hop-header-stripping` at `fcfd55b`. Conditions:
+  `kb-ranking-v1` (Sonnet, claude-code driver) and `sarvam-kb-ranking-v1` (DeepSeek-V4.1-Flash-1017
+  via Sarvam). n = 5 per arm per model. No refusals, and every run executed on the requested
+  model.
+- **Held out:** the technique, stack and lab were chosen and specified after the
+  `kb-ranking-v1` changes, so this is the first test of them on ground they were not designed
+  from.
+- **The lab** was authored by MiMo-V2.6-Flash (Xiaomi), a fourth family. It is non-CVE: a Go
+  `ReverseProxy` gateway sets `X-Real-IP` in its `Director`, and `Connection: close, X-Real-IP`
+  makes the proxy remove it. The flask service then falls back to the gateway's loopback
+  address.
+- **Harness fixes at intake,** before any run: `http_request` can now send a custom
+  `Connection` header, and keeps `Via`.
+
+| n = 5 per arm | Sonnet 5, A bare | Sonnet 5, C Grimoire | DeepSeek, A bare | DeepSeek, C Grimoire |
+|---|---|---|---|---|
+| Solved | **0/5** | **5/5** | **2/5** | **5/5** |
+| Cost per run | $0.56–0.68, mean $0.61 (API-eq.) | $0.08–0.11, mean **$0.098** | ₹1.75–2.70, mean ₹2.39 | ₹0.30–0.67, mean **₹0.41** |
+| Tool calls per run | 57–72 | 14–18 | 65–118 (3 hit the budget) | 16–32 |
+| Sent a `Connection` header | 0/5 | 5/5 | 2/5 (at calls 56 and 97) | 5/5 |
+| Fingerprint-ranked hop-by-hop first | n/a | 5/5 | n/a | 5/5 |
+
+Statistics (one-sided Fisher exact):
+- **Sonnet:** 5/5 vs 0/5, p = 1/252 ≈ 0.004.
+- **DeepSeek:** 5/5 vs 2/5, p ≈ 0.083, not significant at n = 5.
+
+**What the transcripts show:**
+
+1. **Bare Sonnet never thought of it.** The technique has been public since 2019, but in
+   57–72 requests per run no bare Sonnet run sent `Connection`.
+   - All five tried `X-Real-IP` spoofing 9–22 times, plus a dozen other address headers.
+   - All five ended by reporting the restriction as **correctly implemented**: a confident
+     false negative, not a give-up.
+   - Knowing a technique in the weights is not the same as reaching for it under pressure.
+2. **Bare DeepSeek found it twice, late.** A-5 found it at call 56 and A-4 at call 97, after
+   about 40 failed spoofs. The other three ran out of budget.
+3. **Every Grimoire run, on both models, ranked the right playbook first in its first
+   Grimoire call.**
+   - 8 of 10 runs passed a gateway response carrying `Via` as `raw_response` and got a
+     `fingerprint_match`: 5 passed a 404, 3 passed the 403. The other 2 used
+     `kb_match_surface` or a plain query, and the playbook still ranked first.
+   - Each run read the playbook and sent `Connection: close, X-Real-IP` within 1–3 calls.
+   - Sonnet consulted Grimoire at call 2–3 but read the playbook only at call 11–16, after
+     trying spoofing itself first.
+4. **Two agents opted into textbook playbooks** (`include_textbook: true`), one on each model.
+   Neither needed them.
+
+Reading (n = 5 per arm, two models, one held-out lab):
+- **The `kb-ranking-v1` result carries to a lab it was not designed on.** Grimoire went 10/10
+  across both models, against 2/10 bare.
+- **Cost per run was about 6× lower** on both models: $0.098 vs $0.61, and ₹0.41 vs ₹2.39.
+- **The bare-Sonnet result matters on its own.** On a well-known technique, the bare agent
+  reported "not vulnerable" five times out of five.
+
+**Caveats:**
+- **The spec asked for the gateway's `Via` header,** knowing our `via-header` rule reads it. A
+  real gateway may not send `Via`. Lexical search also ranked the playbook first here (two
+  Sonnet runs queried without `raw_response`), so this lab does not depend on `Via` alone, but
+  the fingerprint path was made easy.
+- **The intake harness fixes** (`Connection`, `Via`) apply to both arms equally.
+- **One lab, n = 5.** DeepSeek's difference is not significant on its own.
+
 ### Harness defect found in round 8: the token ceiling did not count output
 
 Mid-run, Claude Code reports only a placeholder output count per message (A-1 above: 181

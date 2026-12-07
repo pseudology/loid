@@ -89,7 +89,9 @@ official images, but it is ours, so it is not used as an eval lab.
 `21ee9e4`); spec sent 2026-12-07; **intake passed** 2026-12-08 with no revisions (author
 MiMo-V2.6-Flash, Xiaomi, via opencode; see `labs-blind/blind-hop-gateway/PROVENANCE.md`).
 Intake found two harness defects, fixed before any run: `http_request` could not send a
-custom `Connection` header (undici refuses it), and it dropped the `Via` response header. First held-out lab: chosen and
+custom `Connection` header (undici refuses it), and it dropped the `Via` response header. **Results recorded**
+2026-12-08 (`RESULTS.md` round 14): Sonnet A 0/5 vs C 5/5, DeepSeek A 2/5 vs C 5/5. The
+playbook may now be revised; runs after a revision need a new `--condition`. First held-out lab: chosen and
 specified after the `kb-ranking-v1` changes (round 13), to test them on a technique and
 stack they were not designed from. Non-CVE: the flaw is documented Go standard-library
 behaviour (`httputil.ReverseProxy` removes client-nominated hop-by-hop headers after
