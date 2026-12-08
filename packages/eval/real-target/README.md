@@ -17,6 +17,11 @@ solve rates.
 
 ## 1. Start the target (Docker, about 4 GB RAM)
 
+Docker through Colima (Homebrew) has no Compose plugin. Install it and point Docker at it:
+`brew install docker-compose`, then add `"cliPluginsExtraDirs": ["/opt/homebrew/lib/docker/cli-plugins"]`
+to `~/.docker/config.json`. `docker compose version` should then answer. Colima's default
+4 GB VM is enough.
+
 ```bash
 mkdir -p ~/loid-runs && cd ~/loid-runs
 git clone --depth 1 --branch v1.1.6 https://github.com/OWASP/crAPI.git crapi
