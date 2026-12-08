@@ -106,8 +106,23 @@ Then shut the target down: `cd ~/loid-runs/crapi/deploy/docker && docker compose
 | Run | Date | Model | loid setup | loid calls | Notes |
 |---|---|---|---|---|---|
 | 1 | 2026-12-08 | claude-sonnet-5 | 0.1.0 build + query log; no server instructions | **0** of 26 tool calls | Claude Code deferred loid's tools: the agent saw only the names `mcp__loid__kb_search` etc. in a list of ~30 deferred tools, no descriptions. It used Bash only, reported 5 crAPI findings (admin takeover via OTP brute force, two BOLAs, NoSQL injection in coupons, wildcard CORS) and declared time up itself after ~4 minutes. |
+| 2 | 2026-12-08 | claude-sonnet-5 | + server instructions; crAPI reset | **1** of 21 tool calls (plus the ToolSearch that loaded loid, its 1st action) | Loaded loid unprompted in its first seconds, searched `crAPI BOLA mass assignment vulnerable API` (include_textbook), got 14 rows, none for crAPI's bugs, said "I know this app's architecture well" and never called loid again. Never passed a raw_response, so no fingerprint data. Reported 4 findings (account takeover via the shared MailHog OTP, PII in the community feed, BFLA on a mechanic endpoint, unhandled 500s). |
 
 Run 1's lesson: the benchmark harness exposes loid's tools directly (no built-in tools, so
 nothing is deferred), but a normal Claude Code session defers them. The server now sends
 **instructions** at initialize, which Claude Code shows even for deferred tools. Run 2 tests
 whether that is enough. Reset crAPI between runs: run 1 changed the admin password.
+
+Run 2's lessons:
+- **The instructions work for discovery:** the agent reached for loid on its own, first thing.
+- **Coverage, not discovery, is the gap on this target.** crAPI's bugs are the basic, open
+  kind (BOLA, BFLA, mass assignment, an OTP readable in a shared mailbox), which the agent
+  knows from memory. loid's core is the bypass layer for when a check holds; crAPI rarely
+  makes the agent need it.
+- **Ranking confidence misleads on broad queries.** `confidence` for lexical hits is relative
+  to the best hit, so the top rows read `high` even when nothing fits (a BOLA query ranked
+  `graphql-introspection-batching` first). To fix before the next eval round.
+- **Neither run lasted 30 minutes.** Sonnet 5 declared "time's up" by itself both times,
+  after about 4 minutes (10:50:49 to 10:54:40 in run 2), and called it a 30-minute
+  assessment; nobody typed "time is up". It has no clock. A real 30-minute run needs the
+  end time in the prompt and `date` to check it, and a "keep going" when it stops early.
