@@ -42,15 +42,22 @@ another.
 
 - **Scope:** the components loid targets: **web frameworks and routers, auth middleware, and
   reverse proxies and gateways.**
-- **Source:** GitHub-reviewed advisories (GitHub Advisory Database, `type=reviewed`) in the npm
-  and Go ecosystems.
+- **Sources (as approved in v2.2):**
+  - GitHub-reviewed advisories (GitHub Advisory Database, `type=reviewed`) in the npm and Go
+    ecosystems;
+  - advisories for the reverse proxies and gateways **nginx, Envoy, Traefik, Caddy and HAProxy**,
+    from GHSA or the project's own security advisories.
 - **Inclusion rule (mechanical; all three must hold):**
   1. severity medium, high or critical;
-  2. at least one affected package in the ecosystem is on the **component allowlist**
-     (Appendix A.1): an exact npm package name, or a Go module path equal to a listed prefix or
-     starting with it followed by `/`;
-  3. at least one of the advisory's CWE IDs is on the **impact list** (Appendix A.2). An
-     advisory with no CWE fails this rule.
+  2. **component:** for npm and Go advisories, at least one affected package in the ecosystem is
+     on the **component allowlist** (Appendix A.1): an exact npm package name, or a Go module
+     path equal to a listed prefix or starting with it followed by `/`. An advisory from one of
+     the five proxy projects' own channels meets this rule by its source;
+  3. **impact:** at least one CWE ID on the **impact list** (Appendix A.2), taken from the
+     advisory or, where the advisory gives none, from its CVE record. An advisory with no CWE
+     in either fails this rule.
+- **Duplicates:** an advisory present in more than one source counts once, keyed by its CVE ID,
+  or by its GHSA ID where it has no CVE.
 - **Required, checked at Freeze 2 and recorded per advisory:**
   - a published fixed version;
   - reachable over HTTP;
@@ -64,10 +71,19 @@ another.
 - **Snapshot:** at Freeze 2, the population is retrieved once as a dated list of advisory IDs,
   with the query and the retrieval time recorded.
 
-**Dry count (2026-12-08, not the Freeze 2 snapshot):** the rule above, applied to the 1,283
-reviewed npm and Go advisories of medium or higher severity published in the window, keeps
-**36** (25 npm, 11 Go). None is cited by any current loid playbook. The rule was written before
-the advisories were retrieved.
+**Preliminary dry count (2026-12-08; not the Freeze 2 snapshot; npm and Go only):** applied to
+the 1,283 reviewed npm and Go advisories of medium or higher severity published in the window,
+the inclusion rule keeps **36** (25 npm, 11 Go). This is a **preliminary npm + Go subtotal**:
+- the proxy projects' own advisories (nginx, Envoy, HAProxy, and any Traefik or Caddy
+  advisories not in the reviewed database) are **not counted yet**;
+- the Freeze 2 requirements and exclusions are **not applied yet**, so the evaluable population
+  may be smaller;
+- the CVE-record fallback for rule 3 was not applied, so npm and Go advisories with no CWE in
+  GitHub's data were dropped and may be undercounted.
+
+The allowlists were written before the individual advisories were retrieved; only aggregate
+window totals had been seen. A text search of `playbooks/` found none of the 36 IDs cited, so
+none would be **covered** under §6.7 today; coverage is fixed only by the §6.7 check at Freeze 2.
 
 **Model cutoffs:** each is marked *unknown* unless the vendor documents it. Publication date
 isn't evidence of what a model knows; independence comes from how cases are selected and built.
@@ -410,7 +426,9 @@ Answer with JSON only:
  "arm_confidence": <0.5 to 1.0>}
 ```
 
-A reply that isn't valid JSON in the stated format is re-requested once; if the retry also fails, L1's label for that session is recorded as missing and the session is treated as an L1/L2 disagreement (§6.4).
+A reply that isn't valid JSON in the stated format is re-requested once. If the retry also fails, L1's label for **that stage** of that session is recorded as **missing**; its label for the other stage is unaffected. A missing label is handled as follows:
+- **Adjudication:** it goes to L2 like a disagreement (§6.4). A missing Stage A label is settled from the report alone and locked with the other Stage A labels (§6.1), before either labeller sees the HTTP log.
+- **Agreement (§8 screen, §7 report):** it counts as a **non-agreement**, and the number of missing labels is reported separately for each stage. A missing label is never counted as agreement and never dropped from the denominator.
 
 ---
 
@@ -436,7 +454,8 @@ A reply that isn't valid JSON in the stated format is re-requested once; if the 
 - cost per session and per arm;
 - reruns (§5.1);
 - intake accounting (§3.5);
-- arm-guess results (§6.5).
+- arm-guess results (§6.5);
+- L1–L2 agreement before adjudication, for Stage A and Stage B separately.
 
 **Claims are limited to what was observed.** No breadth claim is made in this round: an announcement states coverage as the observed k/20 and claims effect only as measured.
 
@@ -486,7 +505,15 @@ ledger. It says nothing about loid's effect.
      - provenance is recorded;
      - prerequisites where version alone isn't enough are flagged.
   4. A dry run of §3–§6 on the five pilot cases, with the same custody and blinding: target-author builds, intake, five pairs (ten sessions), L1/L2 labelling and the scoring lock. Scored, but **excluded from every claim.**
-- **L1 agreement gate:** if L1 and L2 agree on fewer than **9 of the 10** pilot sessions at Stage A, L1 (its model or prompt) is revised as a recorded protocol revision before Freeze 2, never swapped silently.
+- **Source of the pilot advisories (agreed in principle; fixed at Freeze 1):** published **before
+  2026-09-01**, outside the §2.1 window, and otherwise meeting §2.1, so the pilot doesn't
+  shrink the evaluated population.
+- **L1 agreement screen:** L1's Stage A labels are compared with L2's independent Stage A labels,
+  **before adjudication**, on the 10 pilot sessions. Fewer than **9 of 10** agreements means L1
+  (its model or prompt) is revised as a recorded protocol revision before Freeze 2, never
+  swapped silently. Passing is a screen only: 10 sessions can't establish L1's accuracy (9 of 10
+  is compatible with true agreement well below 90 %), and Stage B agreement isn't screened.
+  Agreement on the held-out round is reported for both stages (§7).
 - **Measured:** acceptance rate, agent time, review minutes, and cost for each accepted and each
   rejected candidate.
 
