@@ -65,6 +65,7 @@ signals:
 
   # ---- auth.session / auth.oauth -----------------------------------------
   auth.session.established: An authenticated session can be obtained (e.g. a test account).
+  auth.session.email_multi_method: Accounts are keyed by email address and can be reached by more than one sign-in method (password sign-up plus magic link, email OTP or OAuth), as in Better Auth and Auth.js.
   auth.oauth.present: The target uses OAuth 2.0 / OIDC for login or delegation.
   auth.oauth.pkce_absent: The authorization-code flow does not require PKCE.
   auth.oauth.state_absent: Authorization requests omit or do not verify the `state` parameter.

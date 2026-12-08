@@ -6,6 +6,8 @@
   "description": "Reference labs: each playbook's technique works on the vulnerable build and fails on the patched one (pnpm verify-labs).",
   "dependencies": {
     "@hono/node-server": "2.1.11",
+    "better-auth-1.6.21": "npm:better-auth@1.6.21",
+    "better-auth-1.6.22": "npm:better-auth@1.6.22",
     "express": "5.3.0",
     "fastify": "5.12.8",
     "fastify-express-4.0.13": "npm:@fastify/express@4.0.13",

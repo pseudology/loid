@@ -283,6 +283,18 @@ rules:
       body: '"keys"\s*:\s*\[\s*\{[^\]]*"kty"\s*:'
     emits: [auth.jwt.jwks.exposed]
     confidence: high
+  - id: better-auth-cookie
+    description: Better Auth's session cookie (default prefix).
+    match:
+      headers: { set-cookie: '(^|[\s,;])(__Secure-)?better-auth\.session_(token|data)=' }
+    emits: [auth.session.email_multi_method]
+    confidence: low
+  - id: authjs-cookie
+    description: Auth.js / NextAuth session or CSRF cookie.
+    match:
+      headers: { set-cookie: '(^|[\s,;])(__Secure-|__Host-)?(authjs|next-auth)\.(session-token|csrf-token|callback-url)=' }
+    emits: [auth.session.email_multi_method]
+    confidence: low
   - id: openid-configuration
     description: An OpenID Connect discovery document.
     match:

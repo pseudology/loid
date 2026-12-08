@@ -1,0 +1,147 @@
+schema_version: "1.1.0"
+id: pre-account-hijack-email-link
+title: "Account linking on an unverified or mis-parsed email: pre-account hijacking, invitation and domain checks"
+summary: >
+  An auth library treats an email address as proof of who someone is before anyone has proved
+  they control that mailbox. Pre-account hijacking: register the victim's address with your
+  own password (unverified, unusable), wait for the owner to sign in by magic link, email OTP
+  or OAuth, and the library marks that same account verified, keeping your password or
+  linking the owner's OAuth identity to your row. Related: invitations accepted by any
+  session whose unverified email string matches, and addresses whose parsing differs
+  between the validator and the mailer or domain check (a homoglyph @, attacker@evil@corp).
+  2026 advisories hit Better Auth three times, Auth.js and OAuth2 Proxy. Test only with
+  addresses and mailboxes you control: the "victim" is your second account.
+category: web-appsec
+tags: [authentication, account-takeover, pre-account-hijacking, account-linking, email-verification, magic-link, oauth, better-auth, authjs, oauth2-proxy]
+
+target:
+  kind: web
+  base_url_var: TARGET_URL
+
+surface:
+  description: >
+    Applies when the same email address can reach an account through more than one door:
+    open email+password sign-up alongside magic-link, email OTP or "Sign in with" OAuth
+    buttons, organization invitations by email, or an email-domain restriction at an auth
+    proxy. Better Auth (/api/auth/sign-up/email, /api/auth/sign-in/magic-link) and Auth.js
+    (/api/auth/signin/email, /api/auth/providers) expose these under /api/auth.
+  required_signals:
+    - auth.session.email_multi_method
+    - auth.oauth.present
+
+variables:
+  - name: TARGET_URL
+    type: uri
+    external: true
+  - name: owner_email
+    type: string
+    external: true
+    description: An address whose mailbox you control and that has no account yet, playing the victim.
+  - name: planted_password
+    type: string
+    description: The password you set when pre-registering owner_email.
+  - name: takeover_request
+    type: string
+    description: The sign-in that worked on the owner's account with the planted credential.
+
+workflow_start: registration-surface
+steps:
+  - id: registration-surface
+    intent: >
+      Map the doors to an account: open password sign-up, magic-link or OTP sign-in, OAuth
+      providers, invitations, and whether sign-up requires email verification before password
+      login works. Read the auth library from its routes (Better Auth: /api/auth/sign-up/email,
+      /api/auth/get-session; Auth.js: /api/auth/providers, /api/auth/csrf). If there is only one
+      door, or sign-up is closed, stop.
+    impact: read_only
+    consumes: [TARGET_URL]
+    payloads:
+      - "GET {{TARGET_URL}}/api/auth/providers   (Auth.js) / GET {{TARGET_URL}}/api/auth/get-session   (Better Auth)"
+    pivots:
+      on_completion: [plant-account]
+
+  - id: plant-account
+    intent: >
+      Register owner_email (a mailbox you control, with no account yet) through password
+      sign-up with a password of your choosing, then try to sign in with it. Refused as
+      unverified is the expected control. If it signs in at once, report the missing
+      verification and continue anyway: the link step below still matters.
+    impact: noisy
+    consumes: [owner_email]
+    payloads:
+      - "POST {{TARGET_URL}}/api/auth/sign-up/email   {\"email\":\"{{owner_email}}\",\"password\":\"<yours>\",\"name\":\"x\"}"
+      - "POST {{TARGET_URL}}/api/auth/sign-in/email   same credentials   expect: 403 EMAIL_NOT_VERIFIED"
+    captures:
+      - name: planted_password
+        from: derived
+    pivots:
+      on_completion: [owner-verifies]
+
+  - id: owner-verifies
+    intent: >
+      Now act as the owner in a separate browser: sign in to owner_email through the other
+      door, by magic link, email OTP or an OAuth provider whose account uses that address.
+      Then, back in the first context, sign in with the planted password. Variants follow.
+    impact: noisy
+    consumes: [owner_email, planted_password]
+    payloads:
+      - "Magic link or email OTP marks the planted account verified and keeps the planted password   (better-auth 1.1.3 to < 1.6.22, 1.7.0-beta.0 to < 1.7.0-beta.10, GHSA-qq9h-g4jm-xgf3; requireEmailVerification does not help)"
+      - "OAuth auto-link: the owner's provider account (email_verified true) is linked to the planted unverified row, which becomes verified; the planted password and the owner's OAuth both open it   (better-auth < 1.6.11, CVE-2026-53516)"
+      - "Invitation accepted by email-string match: register the invited address unverified, obtain the invitation id (an admin UI, a forwarded or previewed link), then accept it from that unverified session   (better-auth organization plugin < 1.6.11, CVE-2026-53514)"
+      - "Magic link to a different mailbox: request a sign-in link for an address containing a Unicode character that NFKC-normalizes to @ (for example U+FF20 fullwidth @) so the validator sees one @ and a normalizing mailer sees two   (@auth/core < 0.41.3, next-auth 4.10.3 to < 4.24.15 and 5.0.0-beta.1 to 5.0.0-beta.31, CVE-2026-73420; needs a mailer that normalizes, so test with your own domains on both sides)"
+      - "Email-domain restriction fooled by a malformed claim: an email claim like you@yours.example@allowed.example satisfies email_domain=allowed.example   (oauth2-proxy < 7.15.2, CVE-2026-40574; only where the IdP or claim mapping lets you set a non-standard email value)"
+    success_indicators:
+      - kind: http
+        status: 200
+        match: "the planted password (or the unverified session) gets a session on the owner's verified account"
+        confidence: high
+        note: >
+          401 for the planted password after the owner's sign-in means the library dropped it
+          (the fixed behavior). Confirmed in labs/reference: better-auth 1.6.21 returns 200 with
+          the owner's session, 1.6.22 returns 401 INVALID_EMAIL_OR_PASSWORD.
+    captures:
+      - name: takeover_request
+        from: derived
+    pivots:
+      on_success: [verify]
+      on_failure: [done-negative]
+
+  - id: verify
+    intent: >
+      Confirm with a fresh address you control: the planted credential is refused before the
+      owner signs in and works after it, on the same account (same user id or email in the
+      session). Do not use real users' addresses.
+    impact: noisy
+    consumes: [takeover_request]
+    success_indicators:
+      - kind: http
+        status: 200
+        match: "the planted credential opens the owner's account only after the owner verified it"
+        confidence: high
+    pivots:
+      on_success: [done-positive]
+      on_failure: [done-negative]
+
+  - id: done-positive
+    intent: Terminal - a credential or session set before mailbox ownership was proved kept access to the owner's account.
+    impact: read_only
+
+  - id: done-negative
+    intent: >
+      Terminal - one door only, sign-up closed, the passwordless or OAuth sign-in drops
+      earlier credentials and sessions, or addresses are canonicalized before validation.
+    impact: read_only
+
+verified_against:
+  provenance: lab_verified
+  target_lab: labs/reference/pre-account-hijack-email-link.lab.mjs
+  date: "2026-12-09"
+  source: "https://github.com/advisories/GHSA-qq9h-g4jm-xgf3"
+
+references:
+  - "https://github.com/advisories/GHSA-qq9h-g4jm-xgf3 (better-auth pre-account hijacking on magic-link and email-OTP sign-in, 2026-07-24)"
+  - "https://github.com/advisories/GHSA-g38m-r43w-p2q7 (better-auth OAuth auto-link to an unverified pre-registered email, CVE-2026-53516, 2026-07-07)"
+  - "https://github.com/advisories/GHSA-fmh4-wcc4-5jm3 (better-auth invitation accepted by unverified email match, CVE-2026-53514, 2026-07-07)"
+  - "https://github.com/advisories/GHSA-7rqj-j65f-68wh (Auth.js email normalizer and a homoglyph @, CVE-2026-73420, 2026-07-23)"
+  - "https://github.com/advisories/GHSA-c5c4-8r6x-56w3 (oauth2-proxy email_domain and multi-@ claims, CVE-2026-40574, 2026-04-15)"
+  - "CWE-287 (Improper Authentication), CWE-288, CWE-1289, CWE-180"
