@@ -89,6 +89,7 @@ Sarvam, and its costs are in ₹ excluding GST. Fisher exact, one-sided: p ≈ 0
 so run it from source:
 
 ```bash
+git clone https://github.com/pseudology/loid.git && cd loid
 pnpm install
 pnpm --filter loid-mcp build     # validates the playbooks, then bundles packages/mcp/dist/
 pnpm --filter loid-mcp smoke     # MCP handshake + one call per tool against dist/

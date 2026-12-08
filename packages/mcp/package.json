@@ -3,6 +3,15 @@
   "version": "0.1.0",
   "description": "loid: agent-native offensive-security playbooks over a local, read-only stdio MCP server (no telemetry).",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/pseudology/loid.git",
+    "directory": "packages/mcp"
+  },
+  "homepage": "https://github.com/pseudology/loid#readme",
+  "bugs": {
+    "url": "https://github.com/pseudology/loid/issues"
+  },
   "keywords": [
     "mcp",
     "model-context-protocol",
