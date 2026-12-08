@@ -9,6 +9,7 @@
     "selftest": "tsx src/selftest.ts",
     "selftest:deepseek": "tsx src/selftest-deepseek.ts",
     "scoring-test": "tsx src/scoring-test.ts",
+    "privacy-test": "tsx src/privacy-test.ts",
     "eval": "tsx src/run.ts"
   },
   "dependencies": {
