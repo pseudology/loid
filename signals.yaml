@@ -104,6 +104,7 @@ signals:
   web.response.fingerprint.nginx: Responses identify nginx (Server header or its default error pages).
   web.response.fingerprint.envoy: Responses identify Envoy (a Server header of envoy, x-envoy-* headers, or its plain-text local replies).
   web.response.fingerprint.traefik: Responses identify Traefik (e.g. its basicAuth/digestAuth challenge with the default realm "traefik").
+  web.response.fingerprint.caddy: Responses identify Caddy (its default Server header).
   web.response.fingerprint.tomcat: Responses identify Apache Tomcat (its default HTML error report).
   web.response.fingerprint.express: Responses identify Express (e.g. the HTML 404 "Cannot GET /x" or X-Powered-By Express).
   web.response.fingerprint.werkzeug: Responses identify the Werkzeug server (Flask), e.g. its Server header.

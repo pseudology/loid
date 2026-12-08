@@ -131,6 +131,18 @@ rules:
       body: '^(no healthy upstream|upstream connect error or disconnect/reset before headers|RBAC: access denied)'
     emits: [web.response.fingerprint.envoy, web.proxy.present]
     confidence: high
+  - id: caddy-server-header
+    description: Caddy's default Server header.
+    match:
+      headers: { server: '^Caddy$' }
+    emits: [web.response.fingerprint.caddy, web.proxy.present]
+    confidence: high
+  - id: caddy-via-header
+    description: The Via header Caddy's reverse_proxy adds to proxied responses.
+    match:
+      headers: { via: '\bCaddy\b' }
+    emits: [web.response.fingerprint.caddy, web.proxy.present]
+    confidence: high
   - id: traefik-auth-realm
     description: Traefik's basicAuth / digestAuth middleware challenge with its default realm.
     match:
