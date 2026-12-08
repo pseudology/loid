@@ -138,7 +138,7 @@ pnpm viewer         # http://localhost:5173: Surface Map, then click a playbook 
 `verify-labs` needs Docker only for the reference labs that declare it (it skips them
 otherwise).
 
-**Status (v0.1, experimental):** 31 playbooks (24 core, all `lab_verified`; 7 textbook), schema v1.1.0,
+**Status (v0.1, experimental):** 32 playbooks (25 core, all `lab_verified`; 7 textbook), schema v1.1.0,
 the read-only MCP server, passive fingerprint rules, the viewer, and the eval harness
 (drivers for the Claude API, Claude Code and DeepSeek-compatible APIs). No hosted service.
 MIT licensed.

@@ -40,6 +40,7 @@ namespaces:
   access_control.property_level: Per-property authorization on objects the caller may write (BOPLA / mass-assignment surface).
   api.graphql: GraphQL endpoints and features.
   api.object_reference: How the API exposes object identifiers.
+  api.input: How the API validates request input.
   web.input: How the target accepts user-supplied input.
   web.request: Server-side request behavior triggered by input.
   web.response: Observable properties of responses.
@@ -90,6 +91,7 @@ signals:
   api.graphql.relay_node: The GraphQL schema exposes the Relay `Node` interface (a root `node(id:)` or `nodes(ids:)` field fetching any object by global id).
   api.object_reference.sequential: Object identifiers are sequential or otherwise guessable.
   api.object_reference.in_path_and_body: A request names the same object in two places (e.g. a tenant or account id in both the path and the JSON body or a header).
+  api.input.schema_validated: Request bodies are checked against a schema (400 errors naming the field and the rule, e.g. Fastify FST_ERR_VALIDATION with body/role must be equal to one of the allowed values).
 
   # ---- web ---------------------------------------------------------------
   web.input.accepts_url: A parameter accepts a URL or hostname.

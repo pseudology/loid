@@ -32,6 +32,13 @@ rules:
       body: '"code"\s*:\s*"FST_ERR_[A-Z_]+"'
     emits: [web.response.fingerprint.fastify]
     confidence: high
+  - id: fastify-validation-error
+    description: Fastify's schema-validation error (the body was checked against a schema).
+    match:
+      status: 400
+      body: '"code"\s*:\s*"FST_ERR_VALIDATION"'
+    emits: [api.input.schema_validated, web.response.fingerprint.fastify]
+    confidence: high
   - id: express-default-404
     description: Express's built-in 404 page ("Cannot GET /path" in a <pre>).
     match:

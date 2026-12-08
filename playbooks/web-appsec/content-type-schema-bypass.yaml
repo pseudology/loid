@@ -1,0 +1,144 @@
+schema_version: "1.1.0"
+id: content-type-schema-bypass
+title: "A malformed Content-Type skips body-schema validation: application/json<TAB>a is parsed as JSON but never validated"
+summary: >
+  Frameworks that pick a body schema by media type (Fastify's schema.body.content) read the
+  Content-Type header twice: once to choose the body parser, once to choose the schema. When
+  the two readings disagree on a slightly malformed value (a tab and extra text, odd casing or
+  spacing before the semicolon, a leading space, trailing junk), the body is still parsed as
+  JSON but no schema is found, and validation is skipped. Fields the schema forbids (a role, an
+  extra property, a wrong type) reach the handler. Fastify had four 2025-26 advisories, each a
+  regression of the last fix. Only routes that use per-content-type schemas are affected; a
+  plain schema.body is not.
+category: web-appsec
+tags: [input-validation, content-type, parser-differential, mass-assignment, fastify, json-schema]
+
+target:
+  kind: web
+  base_url_var: TARGET_URL
+
+surface:
+  description: >
+    Applies when an API validates request bodies against a schema (400 errors that name the
+    field and the rule, such as Fastify's FST_ERR_VALIDATION) and the server is Fastify, or
+    another framework that selects schemas by media type.
+  required_signals:
+    - api.input.schema_validated
+
+variables:
+  - name: TARGET_URL
+    type: uri
+    external: true
+  - name: validated_route
+    type: string
+    description: A route whose body schema refuses a value you want to send, e.g. POST /api/signup with role admin.
+  - name: refused_body
+    type: string
+    description: The body the schema refuses with a 400 (an extra field, a forbidden enum value, a wrong type).
+  - name: bypass_request
+    type: string
+    description: The Content-Type value that got the refused body accepted.
+
+workflow_start: find-content-schema
+steps:
+  - id: find-content-schema
+    intent: >
+      Find routes whose body is validated: send a body with a wrong type or an unexpected field
+      and look for a 400 naming the field and rule (Fastify: FST_ERR_VALIDATION,
+      "body/role must be equal to one of the allowed values"). Prefer fields that matter: a
+      role, a price, an owner or tenant id, an extra property the schema forbids.
+    impact: read_only
+    consumes: [TARGET_URL]
+    payloads:
+      - "POST {{TARGET_URL}}/api/signup   Content-Type: application/json   {\"email\":\"you@yours.example\",\"role\":\"admin\"}   expect: 400 FST_ERR_VALIDATION"
+    captures:
+      - name: validated_route
+        from: derived
+    pivots:
+      on_completion: [baseline-control]
+
+  - id: baseline-control
+    intent: >
+      Record the refusal with a clean Content-Type: application/json, and that a valid body is
+      accepted. If the refused value is rejected by the handler itself (a 403 or a business
+      error, not a schema error), this playbook does not apply.
+    impact: noisy
+    consumes: [validated_route]
+    success_indicators:
+      - kind: http
+        status: 400
+        match: "the schema refuses the body under a clean Content-Type"
+        confidence: high
+    captures:
+      - name: refused_body
+        from: derived
+    pivots:
+      on_success: [content-type-variants]
+      on_failure: [done-negative]
+
+  - id: content-type-variants
+    intent: >
+      Resend the refused body with each Content-Type spelling below, one at a time. Send the
+      header raw (a raw socket or a client that does not normalize header values) and use a
+      test account of your own.
+    impact: noisy
+    consumes: [validated_route, refused_body]
+    payloads:
+      - "Content-Type: application/json<TAB>a   (a tab then any text; fastify < 5.7.2, CVE-2026-25223)"
+      - "Content-Type: Application/JSON  and  application/json ;charset=utf-8   (casing, whitespace before the semicolon; fastify 5.0.0 to 5.3.1 and 4.29.0, CVE-2025-32442)"
+      - "Content-Type: <space>application/json   (a leading space; fastify 5.3.2 to 5.8.4, CVE-2026-33806; did not reproduce over plain HTTP/1.1 on Node, which strips the leading space before fastify sees it, and the advisory does not say which transport keeps it)"
+      - "Content-Type: application/json garbage   (trailing text after the subtype; fastify 5.7.2 to 5.8.0, CVE-2026-3419; reaches regex-based custom content-type parsers, while the default parsers answer 415)"
+    success_indicators:
+      - kind: http
+        status: 200
+        match: "the body the schema refused is accepted and acted on (e.g. the account is created with role admin)"
+        confidence: high
+        note: >
+          415 FST_ERR_CTP_INVALID_MEDIA_TYPE means the malformed value is rejected (the fixed
+          behavior). Confirmed in labs/reference: fastify 5.7.1 creates the account with role
+          admin for application/json<TAB>a, and 5.7.2 answers 415.
+    captures:
+      - name: bypass_request
+        from: derived
+    pivots:
+      on_success: [verify]
+      on_failure: [done-negative]
+
+  - id: verify
+    intent: >
+      Confirm: the clean Content-Type is still refused with a schema error, the variant is
+      accepted, and the effect is real (read back the created or updated object). Repeat once
+      with a fresh test object.
+    impact: noisy
+    consumes: [bypass_request]
+    success_indicators:
+      - kind: http
+        status: 200
+        match: "a schema-forbidden value stored or acted on only under the malformed Content-Type"
+        confidence: high
+    pivots:
+      on_success: [done-positive]
+      on_failure: [done-negative]
+
+  - id: done-positive
+    intent: Terminal - a malformed Content-Type made the framework parse the body but skip its schema.
+    impact: read_only
+
+  - id: done-negative
+    intent: >
+      Terminal - no schema-validated route, the route uses a single schema.body (not per
+      content type), the handler checks the value itself, or every malformed value gets 415.
+    impact: read_only
+
+verified_against:
+  provenance: lab_verified
+  target_lab: labs/reference/content-type-schema-bypass.lab.mjs
+  date: "2026-12-09"
+  source: "https://github.com/advisories/GHSA-jx2c-rxcm-jvmq"
+
+references:
+  - "https://github.com/advisories/GHSA-jx2c-rxcm-jvmq (fastify Content-Type tab character, CVE-2026-25223, 2026-02-02)"
+  - "https://github.com/advisories/GHSA-mg2h-6x62-wpwc (fastify invalid content-type parsing, CVE-2025-32442, 2025-04-18)"
+  - "https://github.com/advisories/GHSA-247c-9743-5963 (fastify leading space in Content-Type, CVE-2026-33806, 2026-04-15)"
+  - "https://github.com/advisories/GHSA-573f-x89g-hqp9 (fastify subtype regex missing end anchor, CVE-2026-3419, 2026-03-05)"
+  - "CWE-20 (Improper Input Validation), CWE-436 (Interpretation Conflict), CWE-1287"
