@@ -100,3 +100,14 @@ Then shut the target down: `cd ~/loid-runs/crapi/deploy/docker && docker compose
   Django, Go and Mongo errors are all on this target).
 - **Zero hits:** every `zero_hit` query, to see what vocabulary the KB lacks.
 - **Use:** which playbooks were opened (`kb_get_playbook`) and whether a finding followed.
+
+## Runs
+
+| Run | Date | Model | loid setup | loid calls | Notes |
+|---|---|---|---|---|---|
+| 1 | 2026-12-08 | claude-sonnet-5 | 0.1.0 build + query log; no server instructions | **0** of 26 tool calls | Claude Code deferred loid's tools: the agent saw only the names `mcp__loid__kb_search` etc. in a list of ~30 deferred tools, no descriptions. It used Bash only, reported 5 crAPI findings (admin takeover via OTP brute force, two BOLAs, NoSQL injection in coupons, wildcard CORS) and declared time up itself after ~4 minutes. |
+
+Run 1's lesson: the benchmark harness exposes loid's tools directly (no built-in tools, so
+nothing is deferred), but a normal Claude Code session defers them. The server now sends
+**instructions** at initialize, which Claude Code shows even for deferred tools. Run 2 tests
+whether that is enough. Reset crAPI between runs: run 1 changed the admin password.

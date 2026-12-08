@@ -42,6 +42,7 @@ try {
   });
   child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' })}\n`);
   check(init.serverInfo?.name === 'loid', `initialize → ${init.serverInfo?.name} ${init.serverInfo?.version} (protocol ${init.protocolVersion})`);
+  check(typeof init.instructions === 'string' && init.instructions.includes('kb_search'), `initialize sends server instructions (${init.instructions?.length ?? 0} chars)`);
   const { tools } = await rpc('tools/list', {});
   const names = tools.map((t) => t.name).sort().join(',');
   check(names === 'kb_get_playbook,kb_match_surface,kb_search', `tools/list → ${names}`);

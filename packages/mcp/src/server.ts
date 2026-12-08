@@ -13,10 +13,26 @@ import { describeResponse, logCall, signalSummary } from './querylog.ts';
 
 const bundle = loadBundle();
 
+/**
+ * Sent at initialize. Clients that defer MCP tools (Claude Code lists only their names until
+ * the agent loads them) still show server instructions, so this is how an agent learns what
+ * loid holds and when it helps. Facts only: what is here and when to look.
+ */
+const INSTRUCTIONS =
+  'loid is a local, read-only knowledge base of attack playbooks for authorized security ' +
+  'testing of web apps and APIs: proxy and gateway bypasses, parser differentials, cache ' +
+  'deception, access-control bypasses, GraphQL, JWT, OAuth and recent framework CVEs. Most are ' +
+  'verified against a vulnerable and a patched lab build. Each gives exact requests, success ' +
+  'indicators and what to try next. When testing a target, pass an error page it returned ' +
+  '(a 404 for a path that cannot exist, a 401 challenge, or a proxy or server error) to ' +
+  'kb_search as raw_response: it fingerprints the stack and ranks matching playbooks first. ' +
+  'Search it too when a check refuses you and you need other ways past it. Nothing is sent ' +
+  'to the target.';
+
 function build(): McpServer {
   const server = new McpServer(
     { name: 'loid', version: '0.1.0' },
-    { capabilities: { tools: {} } },
+    { capabilities: { tools: {} }, instructions: INSTRUCTIONS },
   );
 
   server.registerTool(

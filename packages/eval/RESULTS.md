@@ -5,7 +5,10 @@
 > not `mcp__grimoire__…`), packages are `@loid/*` and `loid-mcp`, and two playbooks probe
 > `/no-such-route-404` instead of `/grimoire-404-probe`. That is a change to what the agent
 > sees, so treat the first post-rename runs as a new condition before comparing them with the
-> table below. Commands quoted in older rounds use the old package names.
+> table below.
+> The server also sends **instructions** at initialize since 2026-12-08 (after a real-target
+> run where Claude Code deferred loid's tools and the agent never used them), another change
+> to what the agent sees. Commands quoted in older rounds use the old package names.
 
 Three arms, identical except for the knowledge tools (see `src/arms.ts`):
 **A** bare · **B** HackTricks MCP (`@zebbern/hacktricks-mcp` 0.5.8, offline index) ·
