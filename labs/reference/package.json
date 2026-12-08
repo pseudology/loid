@@ -5,6 +5,7 @@
   "type": "module",
   "description": "Reference labs: each playbook's technique works on the vulnerable build and fails on the patched one (pnpm verify-labs).",
   "dependencies": {
+    "@hono/node-server": "2.1.11",
     "express": "5.3.0",
     "fastify": "5.12.8",
     "fastify-express-4.0.13": "npm:@fastify/express@4.0.13",
@@ -12,6 +13,8 @@
     "fastify-middie-9.0.3": "npm:@fastify/middie@9.0.3",
     "fastify-middie-9.1.0": "npm:@fastify/middie@9.1.0",
     "hono-4.12.1": "npm:hono@4.12.1",
+    "hono-4.12.11": "npm:hono@4.12.11",
+    "hono-4.12.12": "npm:hono@4.12.12",
     "hono-4.12.17": "npm:hono@4.12.17",
     "hono-4.12.18": "npm:hono@4.12.18",
     "hono-4.12.2": "npm:hono@4.12.2",

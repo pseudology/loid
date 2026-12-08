@@ -79,6 +79,7 @@ signals:
   access_control.function_level.enforced_at_edge: A path is refused by the proxy or gateway (its error page or format, not the application's).
   access_control.function_level.enforced_by_path_prefix: The application itself (its own error format) refuses a whole path prefix with one response; a made-up route under the prefix is refused instead of 404, so the check runs before routing (path-scoped middleware).
   access_control.function_level.trusts_proxy_header: The application grants or scopes access from a header the proxy sets (e.g. X-Internal, X-User, X-Forwarded-For allowlists); routes are refused as "internal only" or similar.
+  access_control.function_level.ip_restricted: Access to some routes, or a rate limit, depends on the client's source address (an IP allow or deny list, a 403 for some networks, a per-IP limit).
   access_control.property_level.privileged_field_filtered: A privileged property (e.g. role) in a write body is rejected or silently dropped, while other properties of the same object are accepted.
 
   # ---- api ---------------------------------------------------------------

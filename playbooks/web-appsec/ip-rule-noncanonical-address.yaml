@@ -1,0 +1,151 @@
+schema_version: "1.1.0"
+id: ip-rule-noncanonical-address
+title: "IP rules that miss another spelling of the same address: ::ffff:-mapped IPv4, non-canonical IPv6, octet overflow"
+summary: >
+  An IP allow or deny list, or a per-address rate limit, compares addresses as text or
+  classifies them by their spelling, while one address has many spellings: an IPv4 client on a
+  dual-stack Node server arrives as ::ffff:203.0.113.7, IPv6 can be compressed or expanded or
+  carry a zone ID, a parser may let an octet above 255 overflow into the next one, and an IPv6
+  client owns a whole /64. The rule meant for that address doesn't match and the request goes
+  through. 2025-26 advisories hit Hono's ipRestriction (three times), Better Auth's rate
+  limiter and Go's NO_PROXY matching. Distinct from forwarded-header-trust-chain: that one is
+  about WHICH address the app trusts; this one is about the comparison failing on the address
+  it does trust.
+category: web-appsec
+tags: [ip-allowlist, ip-denylist, ipv6, ipv4-mapped, rate-limiting, address-normalization, hono, better-auth, no-proxy]
+
+target:
+  kind: web
+  base_url_var: TARGET_URL
+
+surface:
+  description: >
+    Applies when access or a limit depends on the client's address: a 403 "Forbidden" or
+    "not allowed from your network" on some routes, an admin area open only from certain
+    addresses, a per-IP login or OTP rate limit (429 with a reset time), or an error, debug
+    page or whoami endpoint that echoes the address the app sees.
+  required_signals:
+    - access_control.function_level.ip_restricted
+
+variables:
+  - name: TARGET_URL
+    type: uri
+    external: true
+  - name: restricted_route
+    type: string
+    description: A route refused or limited by source address, e.g. /api/reports, /admin, /login.
+  - name: seen_address
+    type: string
+    description: The address as the app reports seeing it, e.g. ::ffff:203.0.113.7.
+  - name: bypass_request
+    type: string
+    description: The address form or connection that got past the rule.
+
+workflow_start: ip-rule-in-play
+steps:
+  - id: ip-rule-in-play
+    intent: >
+      Confirm a rule on the source address is actually deciding something. A route refused (or
+      rate limited) for you that is served from another address, or the same refusal for a
+      made-up path under it, points to an IP rule. If the refusal does not depend on the
+      address (a session or role check), stop. If the app takes the address from a header you
+      can simply set to any value, that is plain spoofing: use forwarded-header-trust-chain
+      instead.
+    impact: read_only
+    consumes: [TARGET_URL]
+    payloads:
+      - "GET {{TARGET_URL}}/api/reports   (403 or 429 with no session problem?)"
+      - "GET {{TARGET_URL}}/whoami   (or an error page that shows the client address)"
+    success_indicators:
+      - kind: http
+        status: 403
+        match: "a refusal or limit that follows the source address"
+        confidence: medium
+    captures:
+      - name: restricted_route
+        from: derived
+    pivots:
+      on_success: [address-form]
+      on_failure: [done-negative]
+
+  - id: address-form
+    intent: >
+      Learn the form in which the app sees your address and where it comes from: the TCP peer
+      (whoami or error output showing ::ffff:a.b.c.d means a dual-stack Node listener) or a
+      header filled in by a front (X-Forwarded-For, X-Real-IP, CF-Connecting-IP). Note whether
+      the host has AAAA records and whether you can reach it over both IPv4 and IPv6.
+    impact: read_only
+    consumes: [restricted_route]
+    captures:
+      - name: seen_address
+        from: response.body
+    pivots:
+      on_completion: [noncanonical-variants]
+
+  - id: noncanonical-variants
+    intent: >
+      Make the same address arrive in a spelling the rule does not recognise, one variant at a
+      time, and compare with the baseline refusal. Stay with your own addresses and keep any
+      rate-limit test to the few requests needed to show the counter resetting.
+    impact: noisy
+    consumes: [restricted_route, seen_address]
+    payloads:
+      - "IPv4-mapped IPv6: connect over IPv4 to a dual-stack Node app that reports ::ffff:a.b.c.d; IPv4 static and CIDR rules are skipped because the address is classified as IPv6   (hono ipRestriction < 4.12.12, CVE-2026-39409; for an allowlist the same bug refuses legitimate IPv4 clients instead)"
+      - "Non-canonical IPv6 against static rules: 2001:db8:0:0:0:0:0:1 for 2001:db8::1, ::ffff:7f00:1 for ::ffff:127.0.0.1, a zone suffix such as fe80::1%eth0   (hono ipRestriction < 4.12.21, CVE-2026-47674; only reachable where the address string comes from something you influence, such as a front that forwards the client's spelling)"
+      - "IPv4 octet overflow: 1.2.2.355 is read as 1.2.3.99   (hono ipRestriction < 4.11.7, CVE-2026-24398; matters where the address comes from a header and an earlier layer checks the text differently from the app)"
+      - "IPv6 rotation against a per-address rate limit: change your source address within your own /64, or vary the spelling of the leftmost X-Forwarded-For entry; each one gets a fresh counter   (better-auth < 1.4.17, and 1.4.16 with the default /128 prefix, CVE-2026-45364)"
+      - "Egress proxy bypass, when you control a URL a Go service fetches through HTTP_PROXY with NO_PROXY=*.example.com: a host like [::1%25.example.com] matches NO_PROXY and is fetched directly, skipping the egress proxy   (golang.org/x/net < 0.36.0, CVE-2025-22870)"
+    success_indicators:
+      - kind: http
+        status: 200
+        match: "the restricted route served (or the limit reset) for the same address in another spelling"
+        confidence: high
+        note: >
+          Confirmed in labs/reference: hono 4.12.11 on a dual-stack listener lets ::ffff:127.0.0.1
+          past a 127.0.0.0/8 deny rule, and 4.12.12 refuses it; on an IPv4-only listener both
+          refuse.
+    captures:
+      - name: bypass_request
+        from: derived
+    pivots:
+      on_success: [verify]
+      on_failure: [done-negative]
+
+  - id: verify
+    intent: >
+      Confirm the bypass: the canonical spelling (or the IPv4-only path) is still refused, the
+      other spelling is served, from the same client. Repeat once.
+    impact: read_only
+    consumes: [bypass_request]
+    success_indicators:
+      - kind: http
+        status: 200
+        match: "served only in the non-canonical form"
+        confidence: high
+    pivots:
+      on_success: [done-positive]
+      on_failure: [done-negative]
+
+  - id: done-positive
+    intent: Terminal - an IP rule or per-address limit failed to match another spelling of the same address.
+    impact: read_only
+
+  - id: done-negative
+    intent: >
+      Terminal - no address-based rule, the address is freely spoofable (see
+      forwarded-header-trust-chain), or every spelling is normalized before comparison.
+    impact: read_only
+
+verified_against:
+  provenance: lab_verified
+  target_lab: labs/reference/ip-rule-noncanonical-address.lab.mjs
+  date: "2026-12-09"
+  source: "https://github.com/advisories/GHSA-xpcf-pg52-r92g"
+
+references:
+  - "https://github.com/advisories/GHSA-xpcf-pg52-r92g (hono ipRestriction and IPv4-mapped IPv6, CVE-2026-39409, 2026-04-08)"
+  - "https://github.com/advisories/GHSA-xrhx-7g5j-rcj5 (hono ipRestriction and non-canonical IPv6, CVE-2026-47674, 2026-06-04)"
+  - "https://github.com/advisories/GHSA-r354-f388-2fhh (hono ipRestriction IPv4 octet overflow, CVE-2026-24398, 2026-01-27)"
+  - "https://github.com/advisories/GHSA-p6v2-xcpg-h6xw (better-auth rate limiter keys each IPv6 address, CVE-2026-45364, 2026-05-15)"
+  - "https://github.com/advisories/GHSA-qxp5-gwg8-xv66 (golang.org/x/net NO_PROXY and IPv6 zone IDs, CVE-2025-22870, 2025-03-12)"
+  - "CWE-1389 (Incorrect Parsing of Numbers with Different Radices), CWE-180, CWE-284, CWE-770"

@@ -187,6 +187,9 @@ importers:
 
   labs/reference:
     dependencies:
+      '@hono/node-server':
+        specifier: 2.1.11
+        version: 2.1.11(hono@4.12.18)
       express:
         specifier: 5.3.0
         version: 5.3.0
@@ -208,6 +211,12 @@ importers:
       hono-4.12.1:
         specifier: npm:hono@4.12.1
         version: hono@4.12.1
+      hono-4.12.11:
+        specifier: npm:hono@4.12.11
+        version: hono@4.12.11
+      hono-4.12.12:
+        specifier: npm:hono@4.12.12
+        version: hono@4.12.12
       hono-4.12.17:
         specifier: npm:hono@4.12.17
         version: hono@4.12.17
@@ -1370,6 +1379,14 @@ packages:
     resolution: {integrity: sha512-hi9afu8g0lfJVLolxElAZGANCTTl6bewIdsRNhaywfP9K8BPf++F2z6OLrYGIinUwpRKzbZHMhPwvc0ZEpAwGw==}
     engines: {node: '>=16.9.0'}
 
+  hono@4.12.11:
+    resolution: {integrity: sha512-r4xbIa3mGGGoH9nN4A14DOg2wx7y2oQyJEb5O57C/xzETG/qx4c7CVDQ5WMeKHZ7ORk2W0hZ/sQKXTav3cmYBA==}
+    engines: {node: '>=16.9.0'}
+
+  hono@4.12.12:
+    resolution: {integrity: sha512-p1JfQMKaceuCbpJKAPKVqyqviZdS0eUxH9v82oWo1kb9xjQ5wA6iP3FNVAPDFlz5/p7d45lO+BpSk1tuSZMF4Q==}
+    engines: {node: '>=16.9.0'}
+
   hono@4.12.17:
     resolution: {integrity: sha512-FbJJNb/XgX7YW0hX/V8w5oYLztKEsRLykCMZWt1WdLtsfjzMvmoqWBA4H4t5norinq8/rh20oiZYr+WSl4UzAQ==}
     engines: {node: '>=16.9.0'}
@@ -2149,6 +2166,10 @@ snapshots:
       '@fastify/forwarded': 3.1.2
       ipaddr.js: 2.5.0
 
+  '@hono/node-server@2.1.11(hono@4.12.18)':
+    dependencies:
+      hono: 4.12.18
+
   '@hono/node-server@2.1.11(hono@4.13.23)':
     dependencies:
       hono: 4.13.23
@@ -2817,6 +2838,10 @@ snapshots:
       function-bind: 1.1.2
 
   hono@4.12.1: {}
+
+  hono@4.12.11: {}
+
+  hono@4.12.12: {}
 
   hono@4.12.17: {}
 
