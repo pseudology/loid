@@ -10,6 +10,8 @@
     "fastify-express-4.0.13": "npm:@fastify/express@4.0.13",
     "fastify-express-4.0.14": "npm:@fastify/express@4.0.14",
     "fastify-middie-9.0.3": "npm:@fastify/middie@9.0.3",
-    "fastify-middie-9.1.0": "npm:@fastify/middie@9.1.0"
+    "fastify-middie-9.1.0": "npm:@fastify/middie@9.1.0",
+    "hono-4.12.1": "npm:hono@4.12.1",
+    "hono-4.12.2": "npm:hono@4.12.2"
   }
 }
