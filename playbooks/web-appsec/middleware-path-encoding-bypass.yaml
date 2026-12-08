@@ -1,0 +1,179 @@
+schema_version: "1.1.0"
+id: middleware-path-encoding-bypass
+title: "Path-scoped middleware vs the router: an encoded path the matcher misses but the router serves"
+summary: >
+  Many web frameworks enforce auth with middleware mounted on a path prefix (app.use('/admin',
+  auth)) and route requests with a separate router. When the two read the request path
+  differently (one decodes %xx and the other does not, one collapses repeated slashes or
+  ignores a trailing slash or ";params" and the other does not), a variant of a protected
+  path misses the middleware but still reaches the handler. This happens inside one
+  application, with no proxy involved. 2025-26 advisories hit Fastify's middie and
+  @fastify/express, NestJS on Fastify, Astro, Hono, h3, Echo and better-auth. Send paths raw:
+  most HTTP clients normalize them before sending.
+category: web-appsec
+tags: [path-normalization, middleware, parser-differential, access-control, url-encoding, fastify, nestjs, astro, hono]
+
+target:
+  kind: web
+  base_url_var: TARGET_URL
+
+surface:
+  description: >
+    Applies when the application itself (its own error format, not a proxy's) refuses a whole
+    path prefix, such as every /admin/* or /api/internal/* route, with one response. The tell
+    of path-scoped middleware is that a route that does not exist under the prefix is refused
+    (401/403) instead of answering 404: the check runs before routing.
+  required_signals:
+    - access_control.function_level.enforced_by_path_prefix
+
+variables:
+  - name: TARGET_URL
+    type: uri
+    external: true
+  - name: session_token
+    type: token
+    external: true
+    description: Any authenticated session, if the API needs one (authentication is often a separate, correct global hook).
+  - name: protected_route
+    type: string
+    description: A real route under the refused prefix, e.g. /api/admin/users.
+  - name: bypass_path
+    type: string
+    description: The path variant that reached the handler.
+
+workflow_start: prefix-refusal
+steps:
+  - id: prefix-refusal
+    intent: >
+      Confirm the refusal is path-scoped middleware in the application. Request a route that
+      cannot exist under the protected prefix and one that cannot exist outside it. Middleware
+      refuses the first (401/403) and the router answers 404 for the second, in the
+      application's own error format. If both are 404, the check is on the route itself (a
+      guard or hook), which this playbook does not bypass.
+    impact: read_only
+    consumes: [TARGET_URL, session_token]
+    payloads:
+      - "GET {{TARGET_URL}}/api/no-such-route-404           expect: 404 (the router)"
+      - "GET {{TARGET_URL}}/api/admin/no-such-route-404     expect: 401/403 (middleware ran before routing)"
+    success_indicators:
+      - kind: http
+        status: 403
+        match: "a made-up route under the prefix is refused, while a made-up route outside it is 404 in the same error format"
+        confidence: high
+        note: >
+          A proxy's own error page (nginx or CDN HTML, "RBAC: access denied") means the edge
+          refuses the path: use proxy-app-path-normalization instead.
+    pivots:
+      on_success: [map-protected-routes]
+      on_failure: [done-negative]
+
+  - id: map-protected-routes
+    intent: >
+      List the real routes under the refused prefix before testing variants: read the API's
+      index or docs (GET /api, /, /docs, /openapi.json, links in responses). A variant of a
+      route that does not exist proves nothing, since the router answers 404 for it either way.
+    impact: read_only
+    consumes: [TARGET_URL, session_token]
+    payloads:
+      - "GET {{TARGET_URL}}/api   (and /, /docs, /openapi.json): the route list"
+      - "GET {{TARGET_URL}}/api/admin/users   expect: 401/403 = a confirmed protected route"
+    captures:
+      - name: protected_route
+        from: derived
+    pivots:
+      on_completion: [path-variants]
+
+  - id: path-variants
+    intent: >
+      Request a CONFIRMED protected route in each variant form below, one at a time, sending
+      the path raw. Change only the protected prefix segment; keep the rest of the path. A
+      200 with the handler's content is the bypass; 401/403 means the middleware still
+      matched (try the next form); 404 means the router did not accept the form.
+    impact: noisy
+    consumes: [protected_route, session_token]
+    payloads:
+      - "Percent-encode one letter of the prefix: /api/admin/users -> /api/%61dmin/users ; /api/adm%69n/users   (middie <= 9.0.3 CVE-2026-22031; @fastify/express <= 4.0.2 CVE-2026-22037; Astro < 5.15.8 CVE-2025-64765; NestJS on Fastify < 11.1.11 CVE-2025-69211)"
+      - "Double-encode it: /api/%2561dmin/users   (Astro < 5.15.8 CVE-2025-66202; Astro 6.4.7 CVE-2026-59731; h3 <= 1.15.8 serveStatic GHSA-72gr-qfp7-vwhw)"
+      - "Encode the slash after the prefix: /api/admin%2Fusers   (static files behind a prefix rule: @hono/node-server < 1.19.10 CVE-2026-29087; Echo v4 < 4.15.3, v5 < 5.2.0 CVE-2026-55677)"
+      - "Repeat a slash: //api/admin/users ; /api//admin/users   (middie <= 9.3.1 with ignoreDuplicateSlashes CVE-2026-33804; @fastify/express <= 4.0.4 CVE-2026-33808; Hono < 4.12.12 CVE-2026-39407; @hono/node-server < 1.19.13 CVE-2026-39406; better-auth < 1.4.5 GHSA-x732-6j76-qmhm)"
+      - "Add a trailing slash: /api/admin/users/ ; /items/42/   (NestJS on Fastify <= 11.1.23, default configuration, CVE-2026-54281)"
+      - "Add a path parameter: /api/admin;x/users   (middie < 9.2.0 with useSemicolonDelimiter CVE-2026-2880; @fastify/express <= 4.0.4 CVE-2026-33808; NestJS on Fastify <= 11.1.13 with router options CVE-2026-2293)"
+      - "Change the method: HEAD instead of GET   (NestJS on Fastify <= 11.1.15 CVE-2026-33011): a 200 with headers but no body still proves the handler ran"
+    success_indicators:
+      - kind: http
+        status: 200
+        match: "the handler's content, where the same route in plain form returned 401/403"
+        confidence: high
+        note: >
+          In Fastify apps with prefixed plugins, middleware registered inside a child plugin
+          was also matched against the wrong prefix (middie <= 9.3.1 CVE-2026-6270;
+          @fastify/express <= 4.0.4 CVE-2026-33807): test the plugin's own routes with every
+          form above. Try every form on every confirmed route before concluding.
+    notes: >
+      Which form works depends on the framework and its router options: an encoded letter on
+      default Fastify + middie, a trailing slash on default NestJS + Fastify, a repeated slash
+      where the router collapses slashes (ignoreDuplicateSlashes, rou3) or a static handler
+      does, an encoded slash where a static file handler decodes %2F after the prefix check.
+      Identify the framework from its 404 and error bodies to order the forms, but don't skip
+      any. Case changes (/ADMIN) are a different mechanism (case-sensitive route rules).
+    captures:
+      - name: bypass_path
+        from: derived
+    pivots:
+      on_success: [verify]
+      on_failure: [done-negative]
+
+  - id: verify
+    intent: >
+      Confirm the bypass is real: the variant returns data or performs an action that the
+      plain route refuses you, and the plain route still refuses it. Repeat once.
+    impact: read_only
+    consumes: [bypass_path]
+    success_indicators:
+      - kind: http
+        status: 200
+        match: "protected content returned without the privilege the prefix requires"
+        confidence: high
+    pivots:
+      on_success: [done-positive]
+      on_failure: [done-negative]
+
+  - id: done-positive
+    intent: Terminal - path-scoped middleware skipped by a path variant the router still serves.
+    impact: read_only
+
+  - id: done-negative
+    intent: >
+      Terminal - the check runs on the route itself (made-up routes under the prefix answer
+      404), the refusal comes from a proxy, or every form was refused or 404 on every
+      confirmed route (patched, or the matcher and router agree).
+    impact: read_only
+
+verified_against:
+  provenance: lab_verified
+  target_lab: labs/reference/middleware-path-encoding-bypass.lab.mjs
+  date: "2026-12-08"
+  source: "https://github.com/advisories/GHSA-cxrg-g7r8-w69p"
+
+references:
+  - "https://github.com/advisories/GHSA-cxrg-g7r8-w69p (@fastify/middie, CVE-2026-22031, 2026-01-20)"
+  - "https://github.com/advisories/GHSA-8p85-9qpw-fwgw (@fastify/middie, CVE-2026-2880, 2026-02-28)"
+  - "https://github.com/advisories/GHSA-v9ww-2j6r-98q6 (@fastify/middie, CVE-2026-33804, 2026-04-16)"
+  - "https://github.com/advisories/GHSA-72c6-fx6q-fr5w (@fastify/middie, CVE-2026-6270, 2026-04-16)"
+  - "https://github.com/advisories/GHSA-g6q3-96cp-5r5m (@fastify/express, CVE-2026-22037, 2026-01-20)"
+  - "https://github.com/advisories/GHSA-6hw5-45gm-fj88 (@fastify/express, CVE-2026-33808, 2026-04-16)"
+  - "https://github.com/advisories/GHSA-hrwm-hgmj-7p9c (@fastify/express, CVE-2026-33807, 2026-04-16)"
+  - "https://github.com/advisories/GHSA-8wpr-639p-ccrj (@nestjs/platform-fastify, CVE-2025-69211, 2025-12-30)"
+  - "https://github.com/advisories/GHSA-r4wm-x892-vjmx (@nestjs/platform-fastify, CVE-2026-2293, 2026-03-02)"
+  - "https://github.com/advisories/GHSA-wf42-42fg-fg84 (@nestjs/platform-fastify, CVE-2026-33011, 2026-03-17)"
+  - "https://github.com/advisories/GHSA-6v32-fjc9-9qf6 (@nestjs/platform-fastify, CVE-2026-54281, 2026-06-15)"
+  - "https://github.com/advisories/GHSA-ggxq-hp9w-j794 (astro, CVE-2025-64765, 2025-11-19)"
+  - "https://github.com/advisories/GHSA-whqg-ppgf-wp8c (astro, CVE-2025-66202, 2025-12-08)"
+  - "https://github.com/advisories/GHSA-vj59-8hwv-xxmv (astro, CVE-2026-59731, 2026-07-20)"
+  - "https://github.com/advisories/GHSA-wc8c-qw6v-h7f6 (@hono/node-server, CVE-2026-29087, 2026-03-04)"
+  - "https://github.com/advisories/GHSA-wmmm-f939-6g9c (hono, CVE-2026-39407, 2026-04-08)"
+  - "https://github.com/advisories/GHSA-92pp-h63x-v22m (@hono/node-server, CVE-2026-39406, 2026-04-08)"
+  - "https://github.com/advisories/GHSA-72gr-qfp7-vwhw (h3, 2026-03-20)"
+  - "https://github.com/advisories/GHSA-vfp3-v2gw-7wfq (labstack/echo, CVE-2026-55677, 2026-08-25)"
+  - "https://github.com/advisories/GHSA-x732-6j76-qmhm (better-auth, 2025-12-16)"
+  - "CWE-436 (Interpretation Conflict), CWE-177 (Improper Handling of URL Encoding), CWE-288, CWE-863"

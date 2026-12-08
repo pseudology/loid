@@ -64,7 +64,7 @@ targets the knowledge base covers, and that humans can audit exactly what the ag
 - **Terminology:** playbook, step, pivot (on_success / on_failure / on_completion), handoff,
   signal, pillar, core, textbook, lab_verified, impact (read_only / state_changing / noisy /
   destructive), consumes/captures.
-- **Scale:** 21 playbooks today (14 core, 7 textbook), 9 pillars, 36 signals. Expected to
+- **Scale:** 22 playbooks today (15 core, 7 textbook), 9 pillars, 37 signals. Expected to
   grow to 40–100+ playbooks.
 - **Stack:** Vite + React 19 + TypeScript (pnpm monorepo, Node 22+).
 - **Name:** loid (renamed from Grimoire on 2026-12-08). Published to npm as `loid-mcp`
