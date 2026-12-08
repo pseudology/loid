@@ -96,6 +96,7 @@ signals:
   web.input.content_type_flexible: An endpoint accepts the same parameters in more than one body format (JSON, urlencoded form, multipart, query string).
   web.input.reflected: User input is reflected in the response.
   web.request.server_side_fetch_suspected: Input appears to trigger a server-side fetch.
+  web.request.host_controls_target: The Host (or X-Forwarded-Host) value visibly changes what the server does - another backend or app answers for another host, an edge refuses some hosts, or absolute URLs, redirects or fetched content follow the supplied host.
   web.response.no_reflection: The response reveals nothing about the processed input (blind).
   web.response.verbose_error: Errors leak stack traces, queries, or internal paths.
   web.response.fingerprint.nginx: Responses identify nginx (Server header or its default error pages).
