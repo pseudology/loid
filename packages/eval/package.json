@@ -10,6 +10,7 @@
     "selftest:deepseek": "tsx src/selftest-deepseek.ts",
     "scoring-test": "tsx src/scoring-test.ts",
     "privacy-test": "tsx src/privacy-test.ts",
+    "blinding-test": "tsx src/blinding-test.ts",
     "eval": "tsx src/run.ts"
   },
   "dependencies": {
