@@ -1,0 +1,148 @@
+schema_version: "1.1.0"
+id: repeated-header-value-differential
+title: "Repeated-header differential: the edge rule sees \"true,true\", the app sees \"true\""
+summary: >
+  A header sent more than once is read differently by the layer that checks it and the app that
+  uses it. The checker joins the values ("true,true"), keeps only the last, or drops one while
+  de-duplicating; the app takes the first value, the first comma-separated item, or the whole
+  list. A deny rule that exact-matches a forbidden value then fails to fire, or an allow
+  decision is made on a value the app never sees. 2026 advisories: Envoy's RBAC filter
+  (repeated values joined before matching) and Hono's AWS adapters (Lambda@Edge keeps only the
+  last value; API Gateway v1 drops a value that is a substring of another). Distinct from
+  identity-header-alias-injection (a differently spelled header name) and
+  forwarded-header-trust-chain (which X-Forwarded-For hop is trusted): here the same header
+  name repeats.
+category: web-appsec
+tags: [header-parsing, parser-differential, rbac, deny-rule, envoy, hono, aws-lambda, x-forwarded-for]
+
+target:
+  kind: web
+  base_url_var: TARGET_URL
+
+surface:
+  description: >
+    Applies when an edge refuses requests that carry a header value clients must not set
+    (Envoy "RBAC: access denied", a gateway 403 that appears only with that header), or when an
+    app on AWS Lambda@Edge or API Gateway v1 decides access from a header that can repeat
+    (X-Forwarded-For, Forwarded, Via).
+  required_signals:
+    - web.response.fingerprint.envoy
+    - access_control.function_level.enforced_at_edge
+    - access_control.function_level.trusts_proxy_header
+
+variables:
+  - name: TARGET_URL
+    type: uri
+    external: true
+  - name: guarded_header
+    type: string
+    description: The header and value the edge refuses, e.g. x-internal true, x-role admin.
+  - name: guarded_route
+    type: string
+    description: A route the app opens when it sees that header value, e.g. /internal/config.
+  - name: bypass_request
+    type: string
+    description: The header repetition that reached the app.
+
+workflow_start: header-rule-in-play
+steps:
+  - id: header-rule-in-play
+    intent: >
+      Find a header value the edge refuses outright. Candidates are headers the app trusts
+      because the edge is meant to keep them out: x-internal, x-role, x-user, x-admin,
+      x-debug. A 403 with Envoy's plain-text "RBAC: access denied" (or another gateway page)
+      that appears only when the header is present is the sign. If adding the header changes
+      nothing, stop.
+    impact: read_only
+    consumes: [TARGET_URL]
+    payloads:
+      - "GET {{TARGET_URL}}/internal/config   (refused by the app: 403 from the backend)"
+      - "GET {{TARGET_URL}}/internal/config   x-internal: true   (refused by the edge: 403 RBAC: access denied)"
+    captures:
+      - name: guarded_header
+        from: derived
+      - name: guarded_route
+        from: derived
+    pivots:
+      on_completion: [baseline-control]
+
+  - id: baseline-control
+    intent: >
+      Record both refusals: without the header the app refuses (so it trusts the header), and
+      with the header once the edge refuses (so a rule guards it).
+    impact: read_only
+    consumes: [guarded_header, guarded_route]
+    success_indicators:
+      - kind: http
+        status: 403
+        match: "the app refuses without the header and the edge refuses with it"
+        confidence: high
+    pivots:
+      on_success: [repeat-variants]
+      on_failure: [done-negative]
+
+  - id: repeat-variants
+    intent: >
+      Send the header in repeated forms over raw HTTP/1.1 (most clients merge or reject
+      duplicates), one form at a time.
+    impact: noisy
+    consumes: [guarded_header, guarded_route]
+    payloads:
+      - "The same header twice: x-internal: true / x-internal: true; and the forbidden value then anything: x-internal: true / x-internal: x   (Envoy RBAC joins the values before an exact match: envoy <= 1.34.12, 1.35.0 to 1.35.8, 1.36.0 to 1.36.4, 1.37.0, CVE-2026-26308)"
+      - "One header with a list value: x-internal: true,true   (not a version bug: an exact-match rule never equals a comma-joined value, while an app reading the first item sees true; this passed on both envoy 1.37.0 and 1.37.1 in the lab)"
+      - "Hono on AWS Lambda@Edge keeps only the LAST value of a repeated header: put the value the app should decide on last, e.g. two X-Forwarded-For headers where an IP check walks the chain   (hono < 4.12.25, CVE-2026-54289)"
+      - "Hono on AWS API Gateway v1 or VPC Lattice drops a repeated value that is a substring of another: X-Forwarded-For: 203.0.113.1 and X-Forwarded-For: 203.0.113.10, the first is lost   (hono 4.3.3 to < 4.12.27, CVE-2026-59897)"
+    success_indicators:
+      - kind: http
+        status: 200
+        match: "the guarded route served with the forbidden header value, past the edge rule"
+        confidence: high
+        note: >
+          Confirmed in labs/reference: envoy 1.37.0 lets x-internal: true sent twice reach the
+          backend, and 1.37.1 answers 403 RBAC: access denied. The single list value
+          x-internal: true,true passes on both builds.
+    captures:
+      - name: bypass_request
+        from: derived
+    pivots:
+      on_success: [verify]
+      on_failure: [done-negative]
+
+  - id: verify
+    intent: >
+      Confirm: the header once is still refused by the edge, the repeated form reaches the app
+      and is honored (the guarded route's content). Repeat once. Report whether the cause is the
+      version (repeated headers) or the rule (a list value), since only the first is fixed by
+      upgrading.
+    impact: read_only
+    consumes: [bypass_request]
+    success_indicators:
+      - kind: http
+        status: 200
+        match: "the guarded route served only through the repeated or list form"
+        confidence: high
+    pivots:
+      on_success: [done-positive]
+      on_failure: [done-negative]
+
+  - id: done-positive
+    intent: Terminal - the edge rule and the app read a repeated header differently, and the forbidden value got through.
+    impact: read_only
+
+  - id: done-negative
+    intent: >
+      Terminal - no edge rule on a header value, the edge strips the header instead of matching
+      it, or every repeated and list form is refused.
+    impact: read_only
+
+verified_against:
+  provenance: lab_verified
+  target_lab: labs/reference/repeated-header-value-differential.lab.mjs
+  date: "2026-12-09"
+  source: "https://github.com/advisories/GHSA-ghc4-35x6-crw5"
+
+references:
+  - "https://github.com/advisories/GHSA-ghc4-35x6-crw5 (Envoy RBAC multi-value header concatenation, CVE-2026-26308, 2026-03-10)"
+  - "https://github.com/advisories/GHSA-wgpf-jwqj-8h8p (hono Lambda@Edge adapter keeps only the last value, CVE-2026-54289, 2026-06-16)"
+  - "https://github.com/advisories/GHSA-xgm2-5f3f-mvvc (hono API Gateway v1 adapter drops a substring value, CVE-2026-59897, 2026-07-21)"
+  - "CWE-436 (Interpretation Conflict), CWE-863, CWE-290"
