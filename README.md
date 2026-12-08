@@ -9,6 +9,9 @@ It gets past a lock by how the lock actually works, not by breaking it. Most cor
 are that: a parser or a proxy that does exactly what it was built to do, and lets you through.
 (Before 2026-12-08 the project was called Grimoire; the eval history keeps that name.)
 
+> **Experimental (v0.1).** loid is an early research project. The benchmark below is small
+> and covers only techniques already in its library; read its limits before relying on it.
+
 - **Typed decision graphs, not prose.** Each playbook is schema-validated YAML. It is a graph of
   steps with payloads, success indicators, dataflow and pivots (`on_success`, `on_failure`, and
   handoffs to other playbooks).
@@ -72,6 +75,17 @@ Sarvam, and its costs are in ₹ excluding GST. Fisher exact, one-sided: p ≈ 0
     opt-in.
 
 **What it doesn't show (read this before quoting the table):**
+- **A small library that already had the answer.** Every lab's technique had a playbook in
+  loid, frozen before the lab was built: the Sonnet Fastify runs searched a 10-playbook
+  library, the later labs 14 searchable core playbooks. The table measures what that
+  curated library adds on covered tasks, against **no reference at all**. It does not
+  measure whether loid's retrieval beats the same playbooks as plain searchable notes, or
+  how it does among hundreds of playbooks.
+- **"Held out" is narrow.** It means the lab was selected and built independently after the
+  retrieval change it tests (footnote 1), not that its technique was missing from loid.
+- **Each headline rests on one lab.** The Sonnet 0/5 → 5/5 on Fastify is one lab, one model,
+  n = 5, with the sample size extended after an interim result. That the advisory postdates
+  the models' training rests on its publication date and a bare-model check, not on proof.
 - **Small, clean labs.** Each lab has one flaw, a few endpoints and no WAF. Real targets are
   noisier, and every result is on a target the KB covers by construction. How often a real
   target needs a playbook we have (coverage) is not measured yet.
@@ -124,7 +138,7 @@ pnpm viewer         # http://localhost:5173: Surface Map, then click a playbook 
 `verify-labs` needs Docker only for the reference labs that declare it (it skips them
 otherwise).
 
-**Status (v0.1):** 21 playbooks (14 core, all `lab_verified`; 7 textbook), schema v1.1.0,
+**Status (v0.1, experimental):** 21 playbooks (14 core, all `lab_verified`; 7 textbook), schema v1.1.0,
 the read-only MCP server, passive fingerprint rules, the viewer, and the eval harness
 (drivers for the Claude API, Claude Code and DeepSeek-compatible APIs). No hosted service.
 MIT licensed.

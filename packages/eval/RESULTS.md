@@ -32,6 +32,13 @@ used a Claude plan allowance and nothing was billed.
 > **Opus 4.8** results. The harness now aborts a run when the answering model differs
 > from the requested one.
 
+> **Scope note (2026-12-08).** Every result here is on a lab whose technique already had a
+> playbook in a small curated library (10 playbooks for round 8, 14 searchable core
+> playbooks from round 11 on), frozen before the lab was built. The bare-vs-loid comparison
+> therefore measures the benefit of that library on covered tasks against **no reference**.
+> It does not measure loid's retrieval against the same playbooks as plain searchable notes,
+> retrieval among hundreds of playbooks, or how often a real target is covered.
+
 **Status: early signal, not a benchmark.** n = 1–3 per arm per condition. Three labs: two
 written by us (kid-sqli was written to match an existing playbook) and one third-party
 (OWASP Juice Shop). Treat differences
@@ -461,7 +468,12 @@ tampering access control bypass", "multi-tenant workspace privilege escalation")
 and solved within 1–11 calls; none recognised Fastify from the 404 body before reading it.
 
 Reading (n = 5 per arm, one model, one lab): **for an advisory published after the model's
-training, the playbook turned 0/5 into 5/5 at a quarter of the cost.** This is the result
+training, the playbook turned 0/5 into 5/5 at a quarter of the cost.**
+*Scope (added 2026-12-08):* the playbook was written for this advisory and frozen in git
+before the lab was written, in a 10-playbook library, and the comparison is against no reference. The
+sample grew from n = 2 to n = 5 after the interim result, so p ≈ 0.004 assumes a fixed n it
+did not have. One C attempt (plan limit, no responses) is excluded; it was not rerun on its own, and the
+n = 5 batch added three runs to each arm. This is the result
 the project was built to test. Retrieval remains the weak link: the playbook was found by
 broad searches in a 10-playbook KB, not from the observed fingerprint.
 
