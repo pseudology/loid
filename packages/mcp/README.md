@@ -25,6 +25,13 @@ Claude Code: `claude mcp add loid -- npx -y loid-mcp`
 The package ships its compiled playbooks (`dist/kb-bundle.json`). To serve your own, set
 `LOID_BUNDLE=/path/to/kb-bundle.json`.
 
+**Query log (opt-in, local only).** Set `LOID_QUERY_LOG=/path/to/queries.jsonl` and the
+server appends one JSON line per tool call: the query or signals, the fingerprint rules that
+fired, zero-hit and fingerprint-miss flags, and the playbooks returned. A `raw_response` is
+reduced to its status, header names, a few stack-identifying header values and the first 300
+characters of its body; credentials, cookies and other header values are never written.
+Unset (the default), the server writes nothing. Not in 0.1.0 on npm yet.
+
 ## Optional hook for harness authors
 
 ```js

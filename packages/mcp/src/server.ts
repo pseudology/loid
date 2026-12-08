@@ -1,13 +1,15 @@
 #!/usr/bin/env node
 /**
  * loid — local read-only stdio MCP server.
- * Two progressive-disclosure tools over kb-bundle.json. No telemetry, no writes.
+ * Progressive-disclosure tools over kb-bundle.json. No telemetry and no network calls. It
+ * writes nothing unless LOID_QUERY_LOG names a local file (opt-in, see querylog.ts).
  */
 import { z } from 'zod';
 import { McpServer } from '@modelcontextprotocol/server';
 import { serveStdio } from '@modelcontextprotocol/server/stdio';
 import { loadBundle } from './bundle.ts';
 import { kbSearch, kbGetPlaybook, kbMatchSurface } from './tools.ts';
+import { describeResponse, logCall, signalSummary } from './querylog.ts';
 
 const bundle = loadBundle();
 
@@ -58,14 +60,20 @@ function build(): McpServer {
       }),
       annotations: { readOnlyHint: true, openWorldHint: false },
     },
-    async ({ query, raw_response, limit, include_textbook }) => ({
-      content: [
-        {
-          type: 'text',
-          text: JSON.stringify(kbSearch(bundle, query, limit ?? 5, raw_response, { includeTextbook: include_textbook === true }), null, 2),
-        },
-      ],
-    }),
+    async ({ query, raw_response, limit, include_textbook }) => {
+      const result = kbSearch(bundle, query, limit ?? 5, raw_response, { includeTextbook: include_textbook === true });
+      logCall('kb_search', {
+        query,
+        include_textbook: include_textbook === true,
+        raw_response: describeResponse(raw_response),
+        ...signalSummary(result.extracted_signals),
+        count: result.count,
+        zero_hit: result.count === 0,
+        textbook_hidden: result.textbook_hidden ?? 0,
+        top: result.rows.map((r) => ({ id: r.id, confidence: r.confidence, fingerprint: r.fingerprint_match !== undefined })),
+      });
+      return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] };
+    },
   );
 
   server.registerTool(
@@ -91,11 +99,11 @@ function build(): McpServer {
       }),
       annotations: { readOnlyHint: true, openWorldHint: false },
     },
-    async ({ id, format }) => ({
-      content: [
-        { type: 'text', text: JSON.stringify(kbGetPlaybook(bundle, id, format ?? 'full'), null, 2) },
-      ],
-    }),
+    async ({ id, format }) => {
+      const result = kbGetPlaybook(bundle, id, format ?? 'full');
+      logCall('kb_get_playbook', { id, format: format ?? 'full', found: !('error' in result) });
+      return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] };
+    },
   );
 
   server.registerTool(
@@ -135,19 +143,23 @@ function build(): McpServer {
     },
     async ({ signals, raw_response, limit }) => {
       if (!signals?.length && !raw_response) {
+        logCall('kb_match_surface', { signals: [], raw_response: undefined, error: 'no input' });
         return {
           content: [{ type: 'text', text: 'provide signals, raw_response, or both' }],
           isError: true,
         };
       }
-      return {
-        content: [
-          {
-            type: 'text',
-            text: JSON.stringify(kbMatchSurface(bundle, signals ?? [], limit ?? 10, raw_response), null, 2),
-          },
-        ],
-      };
+      const result = kbMatchSurface(bundle, signals ?? [], limit ?? 10, raw_response);
+      logCall('kb_match_surface', {
+        signals: signals ?? [],
+        raw_response: describeResponse(raw_response),
+        ...signalSummary(result.extracted_signals),
+        matched: result.matched,
+        zero_hit: result.matched === 0 && result.partial_matches.length === 0,
+        top: result.rows.map((r) => ({ id: r.id, confidence: r.confidence })),
+        partial: result.partial_matches.map((r) => ({ id: r.id, missing: r.missing_signals })),
+      });
+      return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] };
     },
   );
 

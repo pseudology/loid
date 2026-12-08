@@ -45,7 +45,8 @@
     "start": "tsx src/server.ts",
     "dogfood": "tsx src/dogfood.ts",
     "selftest": "tsx src/selftest.ts",
-    "smoke": "node smoke.mjs"
+    "smoke": "node smoke.mjs",
+    "querylog-test": "node querylog-test.mjs"
   },
   "dependencies": {
     "@modelcontextprotocol/server": "^2.4.0",
