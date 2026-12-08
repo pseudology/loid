@@ -114,6 +114,7 @@ signals:
 
   # ---- web.proxy / web.cache -------------------------------------------
   web.proxy.present: A reverse proxy or gateway sits in front of the app (Via or Server headers, proxy-generated error pages, two different error formats on one host).
+  web.proxy.forward_auth: A forward-auth layer or auth proxy (OAuth2 Proxy, Authelia, Traefik ForwardAuth, Caddy forward_auth) authenticates requests before the app and passes the user on in a header.
   web.cache.present: Responses pass through an HTTP cache (Age, X-Cache, X-Cache-Status, CF-Cache-Status or similar headers).
   web.cache.caches_by_extension: The cache stores responses for static-looking paths (e.g. *.css, *.js, /static/) based on the URL, not on the response's own caching headers.
   web.cache.varies_on_credentials: A per-user response declares Vary on Authorization or Cookie, relying on the cache to keep users apart instead of Cache-Control private.

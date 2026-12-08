@@ -174,6 +174,24 @@ rules:
       headers: { age: '^\d+$' }
     emits: [web.cache.present]
     confidence: medium
+  - id: oauth2-proxy-cookie
+    description: OAuth2 Proxy's session or CSRF cookie.
+    match:
+      headers: { set-cookie: '(^|[\s,;])_oauth2_proxy(_csrf)?[\w-]*=' }
+    emits: [web.proxy.forward_auth]
+    confidence: high
+  - id: oauth2-proxy-redirect
+    description: A redirect to OAuth2 Proxy's sign-in endpoints.
+    match:
+      headers: { location: '/oauth2/(start|sign_in)' }
+    emits: [web.proxy.forward_auth]
+    confidence: high
+  - id: authelia-session-cookie
+    description: Authelia's session cookie.
+    match:
+      headers: { set-cookie: '(^|[\s,;])authelia_session=' }
+    emits: [web.proxy.forward_auth]
+    confidence: high
   - id: vary-on-credentials
     description: A response that varies on Authorization or Cookie (per-user content scoped only by Vary).
     match:

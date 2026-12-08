@@ -1,0 +1,165 @@
+schema_version: "1.1.0"
+id: identity-header-alias-injection
+title: "Identity-header alias injection: the proxy strips X-Auth-User, the backend also reads X_Auth_User"
+summary: >
+  Forward-auth layers and auth proxies (Traefik ForwardAuth and BasicAuth, Caddy forward_auth,
+  OAuth2 Proxy) tell the backend who the user is in a header (X-Auth-User, Remote-User,
+  X-Forwarded-User, X-Auth-Request-Email) and strip a client-sent copy first. They strip the
+  exact name, matched the way Go canonicalizes it (case-insensitive, "-" as separator). Backends
+  that turn header names into variables (PHP-FPM and other FastCGI/CGI, WSGI such as Django and
+  Flask, nginx with underscores_in_headers) fold "_" (and often ".") into the same variable. So
+  a client-sent X_Auth_User or X.Auth.User survives the strip and becomes the identity the
+  backend trusts, sometimes without any login. Distinct from forwarded-header-trust-chain: here
+  the canonical header IS stripped; the bypass is a name the strip doesn't recognize.
+category: web-appsec
+tags: [forward-auth, identity-header, header-normalization, parser-differential, impersonation, traefik, caddy, oauth2-proxy, php, wsgi]
+
+target:
+  kind: web
+  base_url_var: TARGET_URL
+
+surface:
+  description: >
+    Applies when a forward-auth layer or auth proxy sits in front of the app (sign-in
+    redirects to /oauth2/ or an auth host, _oauth2_proxy or authelia_session cookies, a 401 or
+    redirect from the proxy before the app answers) and the app takes the user from a header
+    the proxy sets. Most promising when the backend is PHP, FastCGI/CGI or a WSGI framework.
+  required_signals:
+    - web.proxy.forward_auth
+    - access_control.function_level.trusts_proxy_header
+
+variables:
+  - name: TARGET_URL
+    type: uri
+    external: true
+  - name: session_token
+    type: token
+    external: true
+    description: A session of your own low-privilege account, if the proxy requires login.
+  - name: identity_header
+    type: string
+    description: The header the proxy sets and the backend trusts, e.g. X-Auth-User, Remote-User, X-Forwarded-User, X-Auth-Request-Email, Remote-Groups.
+  - name: privileged_identity
+    type: string
+    description: A user or group the backend treats as privileged, e.g. an admin username or an admins group.
+  - name: alias_request
+    type: string
+    description: The alias header that the backend took as the identity.
+
+workflow_start: canonical-stripped
+steps:
+  - id: canonical-stripped
+    intent: >
+      Confirm a forward-auth layer is in front and that it strips the canonical identity header.
+      Find something that shows who the backend thinks you are (a profile or whoami endpoint, a
+      greeting, an "access denied for <user>" message). Send the canonical names below with a
+      value that is not you: if the backend shows that value, the proxy does not strip it at all.
+      That is plain unstripped trust, not an alias bypass: report it (for example Caddy
+      forward_auth copy_headers, 2.10.0 to < 2.11.2, CVE-2026-30851, passes the client's header
+      when the auth response omits it) and stop. If your real identity (or none) comes back,
+      the canonical header is stripped: continue.
+    impact: read_only
+    consumes: [TARGET_URL, session_token]
+    payloads:
+      - "GET {{TARGET_URL}}/api/me   (baseline: who the backend thinks you are)"
+      - "GET {{TARGET_URL}}/api/me   X-Auth-User: probe-7c1   (also Remote-User, X-Forwarded-User, X-Auth-Request-User, X-Auth-Request-Email, X-Authenticated-User, X-Webauth-User)"
+    success_indicators:
+      - kind: http
+        status: 200
+        match: "the backend shows your own identity (or none), not the probe value, for every canonical name"
+        confidence: high
+        note: If the probe value comes back, stop here and report unstripped trust.
+    pivots:
+      on_success: [find-identity-header]
+      on_failure: [done-negative]
+
+  - id: find-identity-header
+    intent: >
+      Find which header carries the identity and which value is privileged. Clues: the auth
+      proxy's documented headers (OAuth2 Proxy X-Auth-Request-*, X-Forwarded-User/-Email;
+      Authelia and Caddy Remote-User/-Groups/-Email; Traefik ForwardAuth authResponseHeaders),
+      headers echoed in errors or debug pages, and the backend stack (X-Powered-By: PHP,
+      gunicorn, Django or Flask error pages: these fold "_" into "-"). Find a privileged user or
+      group name from the UI, docs or errors.
+    impact: read_only
+    consumes: [TARGET_URL]
+    captures:
+      - name: identity_header
+        from: derived
+      - name: privileged_identity
+        from: derived
+    pivots:
+      on_completion: [alias-variants]
+
+  - id: alias-variants
+    intent: >
+      Send an alias of the identity header carrying the privileged identity, to a route that
+      needs it, one form at a time. Try first without credentials (ForwardAuth paths that let
+      anonymous requests through set no identity, so the alias is the only one), then with
+      your own session (the backend may take the later value).
+    impact: noisy
+    consumes: [identity_header, privileged_identity, session_token]
+    payloads:
+      - "Underscore form: X_Auth_User: {{privileged_identity}} (Remote_User, Remote_Groups, X_Forwarded_User, X_Auth_Request_Email, ...)   (Traefik ForwardAuth, BasicAuth and DigestAuth: v2 <= 2.11.50, v3 <= 3.6.21, 3.7.0 to 3.7.5, CVE-2026-54763; the upgrade alone does not fix it, the entry point option underscoreHeadersStrategy must be delete or reject)"
+      - "Underscore or capitalization variants of X-Forwarded-* identity headers behind OAuth2 Proxy, to WSGI or PHP backends   (oauth2-proxy < 7.13.0, CVE-2025-64484)"
+      - "Underscore form through Caddy forward_auth copy_headers to php_fastcgi: Remote_User / Remote_Groups become HTTP_REMOTE_USER / HTTP_REMOTE_GROUPS   (caddy < 2.11.4, CVE-2026-52845)"
+      - "Dot form: X.Auth.User: {{privileged_identity}}   (Traefik, any header it sets: v2 <= 2.11.55, v3.0.0 to 3.7.11, CVE-2026-88011; fixed only when the entry point option aliasHeadersStrategy is delete or reject, the default keeps the old behavior)"
+      - "Non-canonical headerField: with valid BasicAuth/DigestAuth credentials, send the canonical X-Auth-User: {{privileged_identity}} when Traefik writes a lower-case headerField such as x-auth-user; the backend reads yours   (Traefik v2 < 2.11.42, v3 < 3.6.12, CVE-2026-33433)"
+    success_indicators:
+      - kind: http
+        status: 200
+        match: "the backend acts as the privileged identity (shows it, or serves a route only that identity may use)"
+        confidence: high
+        note: >
+          A 400 means the entry point rejects underscore headers (Traefik's reject strategy);
+          your own identity back means the alias was stripped or the backend doesn't fold names.
+          The labs/reference lab confirms the underscore form on Traefik v3.6.21 with a
+          CGI-style backend, and that the dot form still passes on v3.6.22 with only
+          underscoreHeadersStrategy set.
+    captures:
+      - name: alias_request
+        from: derived
+    pivots:
+      on_success: [verify]
+      on_failure: [done-negative]
+
+  - id: verify
+    intent: >
+      Confirm the impersonation: the alias header gets the privileged identity's access, the
+      canonical header with the same value still does not, and the same request without the
+      alias is refused. Repeat once.
+    impact: read_only
+    consumes: [alias_request]
+    success_indicators:
+      - kind: http
+        status: 200
+        match: "privileged access only with the alias header"
+        confidence: high
+    pivots:
+      on_success: [done-positive]
+      on_failure: [done-negative]
+
+  - id: done-positive
+    intent: Terminal - an alias of a stripped identity header was taken by the backend as the authenticated identity.
+    impact: read_only
+
+  - id: done-negative
+    intent: >
+      Terminal - no forward-auth layer, the canonical header is accepted directly (report that
+      instead), the backend does not fold header names, or the proxy strips or rejects aliases.
+    impact: read_only
+
+verified_against:
+  provenance: lab_verified
+  target_lab: labs/reference/identity-header-alias-injection.lab.mjs
+  date: "2026-12-09"
+  source: "https://github.com/advisories/GHSA-x677-9fxg-v5c5"
+
+references:
+  - "https://github.com/advisories/GHSA-x677-9fxg-v5c5 (Traefik underscore-variant identity headers, CVE-2026-54763, 2026-08-06)"
+  - "https://github.com/advisories/GHSA-rf44-j88r-hh8c (Traefik dot-form header alias, CVE-2026-88011, 2026-08-27)"
+  - "https://github.com/advisories/GHSA-qr99-7898-vr7c (Traefik non-canonical headerField, CVE-2026-33433, 2026-03-27)"
+  - "https://github.com/advisories/GHSA-vjrc-mh2v-45x6 (oauth2-proxy underscore header smuggling, CVE-2025-64484, 2025-11-12)"
+  - "https://github.com/advisories/GHSA-f59h-q822-g45g (Caddy forward_auth copy_headers with php_fastcgi, CVE-2026-52845, 2026-06-16)"
+  - "https://github.com/advisories/GHSA-7r4p-vjf4-gxv4 (Caddy forward_auth copy_headers does not strip, CVE-2026-30851, 2026-03-06)"
+  - "CWE-290 (Authentication Bypass by Spoofing), CWE-644, CWE-178, CWE-345"
