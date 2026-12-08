@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Gutter, laneWidth, type Arc } from './Gutter.tsx';
-import { ArrowUpRightIcon } from './icons.tsx';
+import { ArrowDownIcon, ArrowUpRightIcon, CheckIcon, XIcon } from './icons.tsx';
 import {
   allHandoffs,
   dataflow,
@@ -11,12 +11,12 @@ import {
   pillarOf,
   type ListedStep,
 } from './model.ts';
-import { ImpactTag, ProvenanceStamp, playbookHref, stepHref } from './parts.tsx';
+import { BreakPath, ImpactTag, ProvenanceStamp, playbookHref, stepHref } from './parts.tsx';
 import type { KbBundle, Playbook } from './types.ts';
 import { CopyButton, Indicator, Prose, Var, WireLine } from './wire.tsx';
 
 const BRANCH_LABEL = { success: 'on_success', failure: 'on_failure', completion: 'on_completion' } as const;
-const BRANCH_GLYPH = { success: '✓', failure: '✗', completion: '↓' } as const;
+const BRANCH_ICON = { success: CheckIcon, failure: XIcon, completion: ArrowDownIcon } as const;
 const OUTCOME_LABEL = { positive: 'END · positive', negative: 'END · negative', neutral: 'END' } as const;
 
 const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -108,10 +108,8 @@ export function PlaybookView({
 
       <main className="pbv-main" ref={scrollRef} aria-label="Decision listing">
         <div className="listing-head">
-          <span className="eyebrow">Decision listing</span>
-          <span className="listing-sub">
-            {listed.length} steps · main path top to bottom, terminals last · jumps drawn in the gutter
-          </span>
+          <h2 className="listing-title">{listed.length} steps</h2>
+          <span className="listing-sub">main path top to bottom, ends last, pivots drawn in the gutter</span>
           <span className="spacer" />
           <span className="legend-arcs">
             <i className="lg lg-success" /> on_success
@@ -122,13 +120,7 @@ export function PlaybookView({
         </div>
 
         <div className="listing" style={{ marginLeft: laneWidth(lanes) + 8 }}>
-          <Gutter
-            arcs={arcs}
-            side="left"
-            focus={hoverStep}
-            deps={[pb.id]}
-            onLanes={setLanes}
-          />
+          <Gutter arcs={arcs} side="left" focus={hoverStep} deps={[pb.id]} onLanes={setLanes} />
           {listed.map((l) => (
             <StepBlock
               key={l.step.id}
@@ -264,9 +256,7 @@ function StepBlock({
               ))}
             </ol>
             {s.injection_risk && (
-              <div className="inj">
-                injection_risk: payloads carry attacker-controlled content into the target
-              </div>
+              <div className="inj">injection_risk: payloads carry attacker-controlled content into the target</div>
             )}
           </Field>
         )}
@@ -333,7 +323,10 @@ function StepBlock({
                   }}
                 >
                   <span className="br-glyph" aria-hidden="true">
-                    {BRANCH_GLYPH[b.kind]}
+                    {(() => {
+                      const I = BRANCH_ICON[b.kind];
+                      return <I size={11} />;
+                    })()}
                   </span>
                   <span className="br-kind">{BRANCH_LABEL[b.kind]}</span>
                   <span className="br-to">
@@ -415,17 +408,17 @@ function Meta({
 
   return (
     <aside className="pbv-meta" aria-label="Playbook metadata">
-      <div className="meta-kicker">
-        <span className={`tier ${textbook ? 'tier-textbook' : 'tier-core'}`}>{textbook ? 'textbook' : 'core'}</span>
-        <span>{pb.category}</span>
-        <span>target: {pb.target.kind}</span>
-        <span>schema {pb.schema_version}</span>
-      </div>
       <h1 className="meta-title">{pb.title}</h1>
       <div className="meta-id">
         <code>{pb.id}</code>
         <CopyButton text={pb.id} label="Copy playbook id" />
       </div>
+      <p className="meta-line">
+        <span className={`tier ${textbook ? 'tier-tb' : 'tier-core'}`}>{textbook ? 'textbook' : 'core'}</span>
+        <span>{pb.category}</span>
+        <span>target {pb.target.kind}</span>
+        <span>schema {pb.schema_version}</span>
+      </p>
 
       <ProvenanceStamp pb={pb} />
       {textbook && (
@@ -486,7 +479,8 @@ function Meta({
                         {v.setBy.length ? v.setBy.map((s) => num.get(s)).join(' ') : d?.external ? 'input' : '—'}
                       </div>
                       <div>
-                        <span className="vf-k">used</span> {v.usedBy.length ? v.usedBy.map((s) => num.get(s)).join(' ') : '—'}
+                        <span className="vf-k">used</span>{' '}
+                        {v.usedBy.length ? v.usedBy.map((s) => num.get(s)).join(' ') : '—'}
                       </div>
                     </td>
                   </tr>
@@ -572,7 +566,12 @@ function Meta({
           <ul className="refs">
             {pb.references!.map((r, i) => (
               <li key={i}>
-                <Prose text={r} />
+                {/* urls and advisory ids wrap only at / or -, never mid-token */}
+                {r.includes('`') ? (
+                  <Prose text={r} />
+                ) : (
+                  r.split(/(\s+)/).map((w, j) => (w.includes('/') ? <BreakPath key={j} text={w} /> : w))
+                )}
               </li>
             ))}
           </ul>

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowUpRightIcon, SearchIcon } from './icons.tsx';
-import { isLabVerified, isTextbook, matches, pillarNamespace, pillarOf } from './model.ts';
+import { isTextbook, matches, pillarNamespace, pillarOf } from './model.ts';
+import { Proof } from './parts.tsx';
 import type { Playbook } from './types.ts';
 
 export function CommandPalette({
@@ -93,8 +94,6 @@ export function CommandPalette({
             <div className="cmd-empty">No playbooks matching “{query}”.</div>
           ) : (
             results.map((pb, idx) => {
-              const verified = isLabVerified(pb);
-              const textbook = isTextbook(pb);
               const pillar = pillarOf(pb);
               const handoffs = pb.steps.reduce((n, s) => n + (s.pivots?.handoffs?.length ?? 0), 0);
               const active = idx === cursor;
@@ -119,13 +118,7 @@ export function CommandPalette({
                       </span>
                     )}
                     <code className="cmd-item-pillar">{pillarNamespace(pillar)}</code>
-                    {verified ? (
-                      <span className="prov prov-ok">LAB</span>
-                    ) : textbook ? (
-                      <span className="prov prov-tb">TEXTBOOK</span>
-                    ) : (
-                      <span className="prov prov-un">UNVERIFIED</span>
-                    )}
+                    <Proof pb={pb} short />
                   </div>
                   <div className="cmd-item-title">{pb.title}</div>
                 </button>

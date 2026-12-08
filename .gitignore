@@ -34,3 +34,14 @@ packages/eval/results/
 
 # copied from the repo root by packages/mcp/build.mjs for the published package
 packages/mcp/LICENSE
+
+# Impeccable (design skill): local install, hooks, consent and runtime state.
+# Committed: PRODUCT.md, DESIGN.md, .impeccable/config.json, .impeccable/design.json,
+# packages/viewer/.impeccable/surfaces/
+.claude/settings.local.json
+.claude/skills/impeccable/
+.claude/agents/impeccable-*.md
+.impeccable/config.local.json
+.impeccable/hook.cache.json
+.impeccable/incumbent/
+**/.impeccable/hook.cache.json

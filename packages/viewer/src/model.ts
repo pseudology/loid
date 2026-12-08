@@ -230,3 +230,30 @@ export function matches(pb: Playbook, q: string): boolean {
     pb.summary.toLowerCase().includes(s)
   );
 }
+
+/* ───────────────────────── map helpers ───────────────────────── */
+
+export const IMPACT_ORDER = ['read_only', 'state_changing', 'noisy', 'destructive'] as const;
+
+/** Short names for tight places (graph spokes, overview cells); the full label stays the title. */
+export const PILLAR_SHORT: Record<string, string> = {
+  proxy: 'Proxy / gateway',
+  cache: 'HTTP cache',
+  stack: 'Server stack',
+  fetch: 'Server-side fetch',
+  body: 'Body parsing',
+  graphql: 'GraphQL',
+  jwt: 'JWT',
+  oauth: 'OAuth / OIDC',
+  authz: 'Access control',
+  other: 'Other',
+};
+
+/** Steps per impact, counted over the non-terminal steps of the given playbooks. */
+export function impactMix(pbs: Playbook[]): Record<(typeof IMPACT_ORDER)[number], number> {
+  const m = { read_only: 0, state_changing: 0, noisy: 0, destructive: 0 };
+  for (const pb of pbs) for (const l of listSteps(pb)) if (!l.isTerminal) m[l.step.impact]++;
+  return m;
+}
+
+export const provenanceRank = (pb: Playbook): number => (isTextbook(pb) ? 2 : isLabVerified(pb) ? 0 : 1);

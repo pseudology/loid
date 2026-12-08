@@ -1,0 +1,555 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-08T07:02:28.565Z",
+  "title": "Design System: grimoire viewer",
+  "extensions": {
+    "colorMeta": {
+      "slate-ground": {
+        "role": "neutral",
+        "displayName": "Slate Ground",
+        "canonical": "oklch(20.8% 0.011 261)",
+        "tonalRamp": [
+          "#101317",
+          "#15181d",
+          "#1a1e24",
+          "#20252c",
+          "#282e36",
+          "#414955",
+          "#9ba4ae",
+          "#e4e6e8"
+        ]
+      },
+      "slate-raised": {
+        "role": "neutral",
+        "displayName": "Slate Raised",
+        "canonical": "oklch(23.4% 0.013 258)",
+        "tonalRamp": [
+          "oklch(15% 0.004 258)",
+          "oklch(26% 0.006 258)",
+          "oklch(38% 0.009 258)",
+          "oklch(49% 0.012 258)",
+          "oklch(61% 0.012 258)",
+          "oklch(72% 0.009 258)",
+          "oklch(84% 0.006 258)",
+          "oklch(95% 0.004 258)"
+        ]
+      },
+      "slate-lifted": {
+        "role": "neutral",
+        "displayName": "Slate Lifted",
+        "canonical": "oklch(26.3% 0.015 257)",
+        "tonalRamp": [
+          "oklch(15% 0.004 257)",
+          "oklch(26% 0.007 257)",
+          "oklch(38% 0.010 257)",
+          "oklch(49% 0.013 257)",
+          "oklch(61% 0.013 257)",
+          "oklch(72% 0.010 257)",
+          "oklch(84% 0.007 257)",
+          "oklch(95% 0.004 257)"
+        ]
+      },
+      "slate-selected": {
+        "role": "neutral",
+        "displayName": "Slate Selected",
+        "canonical": "oklch(29.9% 0.017 256)",
+        "tonalRamp": [
+          "oklch(15% 0.005 256)",
+          "oklch(26% 0.008 256)",
+          "oklch(38% 0.012 256)",
+          "oklch(49% 0.015 256)",
+          "oklch(61% 0.015 256)",
+          "oklch(72% 0.012 256)",
+          "oklch(84% 0.008 256)",
+          "oklch(95% 0.005 256)"
+        ]
+      },
+      "wire-well": {
+        "role": "neutral",
+        "displayName": "Wire Well",
+        "canonical": "oklch(18.5% 0.009 256)",
+        "tonalRamp": [
+          "oklch(15% 0.003 256)",
+          "oklch(26% 0.005 256)",
+          "oklch(38% 0.007 256)",
+          "oklch(49% 0.008 256)",
+          "oklch(61% 0.008 256)",
+          "oklch(72% 0.007 256)",
+          "oklch(84% 0.005 256)",
+          "oklch(95% 0.003 256)"
+        ]
+      },
+      "hairline": {
+        "role": "neutral",
+        "displayName": "Hairline",
+        "canonical": "oklch(28.3% 0.016 260)",
+        "tonalRamp": [
+          "oklch(15% 0.004 260)",
+          "oklch(26% 0.008 260)",
+          "oklch(38% 0.011 260)",
+          "oklch(49% 0.015 260)",
+          "oklch(61% 0.015 260)",
+          "oklch(72% 0.011 260)",
+          "oklch(84% 0.008 260)",
+          "oklch(95% 0.004 260)"
+        ]
+      },
+      "hairline-firm": {
+        "role": "neutral",
+        "displayName": "Firm Hairline",
+        "canonical": "oklch(33.8% 0.020 257)",
+        "tonalRamp": [
+          "oklch(15% 0.005 257)",
+          "oklch(26% 0.010 257)",
+          "oklch(38% 0.014 257)",
+          "oklch(49% 0.018 257)",
+          "oklch(61% 0.018 257)",
+          "oklch(72% 0.014 257)",
+          "oklch(84% 0.010 257)",
+          "oklch(95% 0.005 257)"
+        ]
+      },
+      "hairline-strong": {
+        "role": "neutral",
+        "displayName": "Strong Hairline",
+        "canonical": "oklch(40.3% 0.023 258)",
+        "tonalRamp": [
+          "oklch(15% 0.006 258)",
+          "oklch(26% 0.011 258)",
+          "oklch(38% 0.016 258)",
+          "oklch(49% 0.020 258)",
+          "oklch(61% 0.020 258)",
+          "oklch(72% 0.016 258)",
+          "oklch(84% 0.011 258)",
+          "oklch(95% 0.006 258)"
+        ]
+      },
+      "ink": {
+        "role": "primary",
+        "displayName": "Chart Ink",
+        "canonical": "oklch(92.4% 0.003 248)",
+        "tonalRamp": [
+          "oklch(15% 0.001 248)",
+          "oklch(26% 0.002 248)",
+          "oklch(38% 0.002 248)",
+          "oklch(49% 0.003 248)",
+          "oklch(61% 0.003 248)",
+          "oklch(72% 0.002 248)",
+          "oklch(84% 0.002 248)",
+          "oklch(95% 0.001 248)"
+        ]
+      },
+      "ink-soft": {
+        "role": "neutral",
+        "displayName": "Ink Soft",
+        "canonical": "oklch(83.7% 0.010 253)",
+        "tonalRamp": [
+          "oklch(15% 0.003 253)",
+          "oklch(26% 0.005 253)",
+          "oklch(38% 0.007 253)",
+          "oklch(49% 0.009 253)",
+          "oklch(61% 0.009 253)",
+          "oklch(72% 0.007 253)",
+          "oklch(84% 0.005 253)",
+          "oklch(95% 0.003 253)"
+        ]
+      },
+      "muted": {
+        "role": "neutral",
+        "displayName": "Muted Slate",
+        "canonical": "oklch(71.5% 0.018 251)",
+        "tonalRamp": [
+          "oklch(15% 0.005 251)",
+          "oklch(26% 0.009 251)",
+          "oklch(38% 0.012 251)",
+          "oklch(49% 0.016 251)",
+          "oklch(61% 0.016 251)",
+          "oklch(72% 0.012 251)",
+          "oklch(84% 0.009 251)",
+          "oklch(95% 0.005 251)"
+        ]
+      },
+      "faint": {
+        "role": "neutral",
+        "displayName": "Faint Slate",
+        "canonical": "oklch(61.6% 0.020 253)",
+        "tonalRamp": [
+          "oklch(15% 0.005 253)",
+          "oklch(26% 0.009 253)",
+          "oklch(38% 0.014 253)",
+          "oklch(49% 0.018 253)",
+          "oklch(61% 0.018 253)",
+          "oklch(72% 0.014 253)",
+          "oklch(84% 0.009 253)",
+          "oklch(95% 0.005 253)"
+        ]
+      },
+      "depth-read-only": {
+        "role": "neutral",
+        "displayName": "Read-only Shallows",
+        "canonical": "oklch(48.5% 0.026 255)",
+        "tonalRamp": [
+          "oklch(15% 0.007 255)",
+          "oklch(26% 0.013 255)",
+          "oklch(38% 0.018 255)",
+          "oklch(49% 0.024 255)",
+          "oklch(61% 0.024 255)",
+          "oklch(72% 0.018 255)",
+          "oklch(84% 0.013 255)",
+          "oklch(95% 0.007 255)"
+        ]
+      },
+      "depth-state-changing": {
+        "role": "tertiary",
+        "displayName": "State-changing Water",
+        "canonical": "oklch(68.3% 0.061 253)",
+        "tonalRamp": [
+          "oklch(15% 0.017 253)",
+          "oklch(26% 0.029 253)",
+          "oklch(38% 0.042 253)",
+          "oklch(49% 0.055 253)",
+          "oklch(61% 0.055 253)",
+          "oklch(72% 0.042 253)",
+          "oklch(84% 0.029 253)",
+          "oklch(95% 0.017 253)"
+        ]
+      },
+      "depth-noisy": {
+        "role": "tertiary",
+        "displayName": "Noisy Pale",
+        "canonical": "oklch(87.9% 0.026 250)",
+        "tonalRamp": [
+          "oklch(15% 0.007 250)",
+          "oklch(26% 0.012 250)",
+          "oklch(38% 0.018 250)",
+          "oklch(49% 0.023 250)",
+          "oklch(61% 0.023 250)",
+          "oklch(72% 0.018 250)",
+          "oklch(84% 0.012 250)",
+          "oklch(95% 0.007 250)"
+        ]
+      },
+      "depth-destructive": {
+        "role": "secondary",
+        "displayName": "Destructive Rose",
+        "canonical": "oklch(67.4% 0.125 352)",
+        "tonalRamp": [
+          "oklch(15% 0.034 352)",
+          "oklch(26% 0.060 352)",
+          "oklch(38% 0.086 352)",
+          "oklch(49% 0.112 352)",
+          "oklch(61% 0.112 352)",
+          "oklch(72% 0.086 352)",
+          "oklch(84% 0.060 352)",
+          "oklch(95% 0.034 352)"
+        ]
+      },
+      "rose": {
+        "role": "secondary",
+        "displayName": "Handoff Rose",
+        "canonical": "oklch(67.4% 0.125 352)",
+        "tonalRamp": [
+          "oklch(15% 0.034 352)",
+          "oklch(26% 0.060 352)",
+          "oklch(38% 0.086 352)",
+          "oklch(49% 0.112 352)",
+          "oklch(61% 0.112 352)",
+          "oklch(72% 0.086 352)",
+          "oklch(84% 0.060 352)",
+          "oklch(95% 0.034 352)"
+        ]
+      },
+      "sea-glass": {
+        "role": "tertiary",
+        "displayName": "Sea-glass",
+        "canonical": "oklch(76.9% 0.065 178)",
+        "tonalRamp": [
+          "oklch(15% 0.018 178)",
+          "oklch(26% 0.031 178)",
+          "oklch(38% 0.045 178)",
+          "oklch(49% 0.058 178)",
+          "oklch(61% 0.058 178)",
+          "oklch(72% 0.045 178)",
+          "oklch(84% 0.031 178)",
+          "oklch(95% 0.018 178)"
+        ]
+      },
+      "coral": {
+        "role": "tertiary",
+        "displayName": "Failure Coral",
+        "canonical": "oklch(72.0% 0.107 28)",
+        "tonalRamp": [
+          "oklch(15% 0.029 28)",
+          "oklch(26% 0.052 28)",
+          "oklch(38% 0.074 28)",
+          "oklch(49% 0.096 28)",
+          "oklch(61% 0.096 28)",
+          "oklch(72% 0.074 28)",
+          "oklch(84% 0.052 28)",
+          "oklch(95% 0.029 28)"
+        ]
+      },
+      "amber": {
+        "role": "tertiary",
+        "displayName": "Textbook Amber",
+        "canonical": "oklch(74.9% 0.107 74)",
+        "tonalRamp": [
+          "oklch(15% 0.029 74)",
+          "oklch(26% 0.052 74)",
+          "oklch(38% 0.074 74)",
+          "oklch(49% 0.096 74)",
+          "oklch(61% 0.096 74)",
+          "oklch(72% 0.074 74)",
+          "oklch(84% 0.052 74)",
+          "oklch(95% 0.029 74)"
+        ]
+      },
+      "variable-blue": {
+        "role": "tertiary",
+        "displayName": "Variable Blue",
+        "canonical": "oklch(78.1% 0.052 249)",
+        "tonalRamp": [
+          "oklch(15% 0.014 249)",
+          "oklch(26% 0.025 249)",
+          "oklch(38% 0.036 249)",
+          "oklch(49% 0.046 249)",
+          "oklch(61% 0.046 249)",
+          "oklch(72% 0.036 249)",
+          "oklch(84% 0.025 249)",
+          "oklch(95% 0.014 249)"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "chart-name": {
+        "displayName": "Chart Name",
+        "purpose": "semibold sans (upright, weight 600) for the overview target, pillar names and section heads; steps 21/19/16/14.5px."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Playbook title in the meta column."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Preview pane title."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Default UI text with tabular numerals."
+      },
+      "reading": {
+        "displayName": "Reading",
+        "purpose": "Step intent prose, max 78ch."
+      },
+      "id": {
+        "displayName": "Id",
+        "purpose": "Playbook and step ids, payloads, variables."
+      },
+      "numeral": {
+        "displayName": "Numeral",
+        "purpose": "Pillar counts in overview cells."
+      },
+      "label": {
+        "displayName": "Column Label",
+        "purpose": "Uppercase sortable table headers only."
+      },
+      "wordmark": {
+        "displayName": "Wordmark",
+        "purpose": "Lowercase \"grimoire\"; the only brand mark."
+      }
+    },
+    "shadows": [
+      {
+        "name": "raised-selection",
+        "value": "0 12px 40px -12px rgba(0,0,0,0.55), 0 2px 8px -2px rgba(0,0,0,0.35)",
+        "purpose": "Selected pillar cell."
+      },
+      {
+        "name": "primary-lift",
+        "value": "0 6px 20px -10px rgba(0,0,0,0.7)",
+        "purpose": "Ink primary pill at rest; 0 10px 26px -10px rgba(0,0,0,0.8) on hover."
+      },
+      {
+        "name": "modal",
+        "value": "0 30px 80px -20px rgba(0,0,0,0.7)",
+        "purpose": "Command palette over a rgba(10,12,15,0.6) scrim with 6px backdrop blur."
+      }
+    ],
+    "motion": [
+      {
+        "name": "ease",
+        "value": "cubic-bezier(0.16, 1, 0.3, 1)",
+        "purpose": "Exponential ease-out for every transition and entrance."
+      },
+      {
+        "name": "hover",
+        "value": "160ms",
+        "purpose": "Hover background and border shifts."
+      },
+      {
+        "name": "state",
+        "value": "200-260ms",
+        "purpose": "Toggles, focus dimming, graph highlight."
+      },
+      {
+        "name": "view-in",
+        "value": "320-360ms opacity + 3px blur",
+        "purpose": "List/Graph and pillar switches cross-fade."
+      },
+      {
+        "name": "chord-draw",
+        "value": "700ms stroke-dashoffset",
+        "purpose": "Focused handoff chord draws in."
+      },
+      {
+        "name": "reduced-motion",
+        "value": "1ms",
+        "purpose": "prefers-reduced-motion collapses all animation and transition."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "compact",
+        "value": "1100px"
+      },
+      {
+        "name": "mobile",
+        "value": "820px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Pill",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The one primary action per view, ink on slate.",
+      "html": "<button class=\"ds-btn-primary\">Open playbook <kbd class=\"ds-kbd\">↵</kbd></button>",
+      "css": ".ds-btn-primary{display:inline-flex;align-items:center;gap:10px;height:38px;padding:0 28px;border:0;border-radius:19px;background:#e4e6e8;color:#15181d;font:600 13.5px system-ui,-apple-system,sans-serif;box-shadow:0 6px 20px -10px rgba(0,0,0,.7);cursor:pointer;transition:transform 200ms cubic-bezier(.16,1,.3,1),background 200ms,box-shadow 200ms}.ds-btn-primary:hover{background:#fff;transform:translateY(-1px);box-shadow:0 10px 26px -10px rgba(0,0,0,.8)}.ds-btn-primary:focus-visible{outline:2px solid #9fbbd8;outline-offset:2px}.ds-kbd{display:inline-grid;place-items:center;min-width:18px;height:18px;padding:0 5px;border-radius:6px;border:1px solid rgba(0,0,0,.18);background:rgba(0,0,0,.08);color:#282e36;font:10.5px ui-monospace,monospace}"
+    },
+    {
+      "name": "Pill Button",
+      "kind": "button",
+      "refersTo": "button-pill",
+      "description": "Secondary action.",
+      "html": "<button class=\"ds-pill\">Show all</button>",
+      "css": ".ds-pill{height:30px;padding:0 14px;border-radius:999px;border:1px solid #313842;background:#1a1e24;color:#c5cad0;font:13px system-ui,sans-serif;cursor:pointer;transition:background 160ms cubic-bezier(.16,1,.3,1),border-color 160ms}.ds-pill:hover{background:#20252c;border-color:#414955}.ds-pill:focus-visible{outline:2px solid #9fbbd8;outline-offset:2px}"
+    },
+    {
+      "name": "Segmented Toggle",
+      "kind": "nav",
+      "refersTo": "segmented-on",
+      "description": "List / Graph switch in the top bar.",
+      "html": "<div class=\"ds-seg\"><button class=\"is-on\">List</button><button>Graph</button></div>",
+      "css": ".ds-seg{display:inline-flex;padding:3px;border-radius:999px;border:1px solid #313842;background:#15181d}.ds-seg button{height:26px;padding:0 13px;border:0;border-radius:13px;background:none;color:#9ba4ae;font:12.5px system-ui,sans-serif;cursor:pointer;transition:background 200ms,color 200ms}.ds-seg button:hover{color:#e4e6e8}.ds-seg button.is-on{background:#282e36;color:#e4e6e8}.ds-seg button:focus-visible{outline:2px solid #9fbbd8;outline-offset:2px}"
+    },
+    {
+      "name": "Filter",
+      "kind": "input",
+      "refersTo": "input-filter",
+      "description": "Pill filter with a / key hint.",
+      "html": "<label class=\"ds-filter\"><svg width=\"13\" height=\"13\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.9\" stroke-linecap=\"round\"><circle cx=\"11\" cy=\"11\" r=\"8\"/><path d=\"m21 21-4.3-4.3\"/></svg><input placeholder=\"Filter playbooks: id, signal, tag, CVE\"><kbd>/</kbd></label>",
+      "css": ".ds-filter{display:flex;align-items:center;gap:10px;width:380px;height:34px;padding:0 8px 0 14px;border-radius:999px;border:1px solid #313842;background:#1a1e24;color:#7d8691;transition:border-color 160ms,background 160ms}.ds-filter:focus-within{border-color:#414955;background:#20252c;color:#9ba4ae}.ds-filter input{flex:1;min-width:0;border:0;outline:0;background:none;color:#e4e6e8;font:13px system-ui,sans-serif}.ds-filter input::placeholder{color:#7d8691}.ds-filter kbd{display:inline-grid;place-items:center;min-width:18px;height:18px;padding:0 5px;border-radius:6px;border:1px solid #313842;background:#1a1e24;color:#9ba4ae;font:10.5px ui-monospace,monospace}"
+    },
+    {
+      "name": "Chips",
+      "kind": "chip",
+      "refersTo": "tier-chip-textbook",
+      "description": "Tier chips, tag, dataflow pill.",
+      "html": "<span class=\"ds-tier\">core</span> <span class=\"ds-tier ds-tb\">textbook</span> <span class=\"ds-tag\">ssrf</span> <span class=\"ds-df\">IN session_token</span>",
+      "css": ".ds-tier{font:600 10.5px ui-monospace,monospace;padding:1px 8px;border-radius:10px;letter-spacing:.03em;color:#c5cad0;background:#282e36}.ds-tb{color:#d6a35c;background:rgba(214,163,92,.1)}.ds-tag{font:11.5px ui-monospace,monospace;padding:2px 9px;border-radius:10px;background:#20252c;color:#c5cad0}.ds-df{font:12px ui-monospace,monospace;padding:2px 10px;border-radius:11px;border:1px solid #313842;color:#9fbbd8}"
+    },
+    {
+      "name": "Pillar Cell",
+      "kind": "card",
+      "refersTo": "pillar-cell",
+      "description": "Overview tile: serif name, count, proof ratio, impact mix bar.",
+      "html": "<button class=\"ds-cell\"><span class=\"ds-cn\">Proxy / gateway</span><span class=\"ds-ns\">web.proxy.*</span><span class=\"ds-n\"><b>2</b><em>2/2</em></span><span class=\"ds-mix\"><i style=\"flex:3;background:#55606e\"></i><i style=\"flex:1;background:#6f87a3\"></i><i style=\"flex:1;background:#95a9be\"></i></span></button>",
+      "css": ".ds-cell{display:flex;flex-direction:column;width:150px;padding:10px 12px 11px;border-radius:12px;border:1px solid transparent;background:#1a1e24;text-align:left;color:#e4e6e8;cursor:pointer;transition:background 220ms cubic-bezier(.16,1,.3,1),border-color 220ms}.ds-cell:hover{background:#20252c}.ds-cell:focus-visible{background:#20252c;border-color:#414955;box-shadow:0 12px 40px -12px rgba(0,0,0,.55),0 2px 8px -2px rgba(0,0,0,.35);outline:2px solid #9fbbd8;outline-offset:2px}.ds-cn{font:italic 400 14.5px/1.25 ui-serif,Georgia,serif}.ds-ns{font:10.5px system-ui,sans-serif;color:#7d8691}.ds-n{display:flex;justify-content:space-between;align-items:baseline;margin-top:6px}.ds-n b{font:600 19px/1 ui-monospace,monospace}.ds-n em{font:normal 11px ui-monospace,monospace;color:#86c2b4}.ds-mix{display:flex;gap:2px;height:6px;margin-top:8px;border-radius:2px;overflow:hidden}.ds-mix i{display:block;border-radius:1px}"
+    },
+    {
+      "name": "Table Row",
+      "kind": "custom",
+      "refersTo": "table-row",
+      "description": "One-line playbook row with step strip and proof.",
+      "html": "<div class=\"ds-row\" tabindex=\"0\"><span class=\"ds-id\">hop-by-hop-header-stripping</span><span class=\"ds-strip\"><i style=\"background:#55606e\"></i><i style=\"background:#55606e\"></i><i style=\"background:#6f87a3\"></i><i style=\"background:#95a9be\"></i><i class=\"end\" style=\"border-color:#86c2b4\"></i><i class=\"end\" style=\"border-color:#e08a7f\"></i></span><span class=\"ds-proof\">lab 12-06</span></div>",
+      "css": ".ds-row{display:grid;grid-template-columns:1fr auto 80px;align-items:center;gap:16px;width:520px;height:32px;padding:0 12px;border-radius:10px;border:1px solid transparent;transition:background 160ms,border-color 160ms}.ds-row:hover{background:#1a1e24}.ds-row:focus-visible{background:#20252c;border-color:#313842;outline:none}.ds-id{font:500 12.5px ui-monospace,monospace;color:#e4e6e8}.ds-strip{display:inline-flex;gap:3px}.ds-strip i{width:7px;height:7px;border-radius:50%}.ds-strip i.end{border:1.5px solid}.ds-proof{font:500 11px ui-monospace,monospace;color:#86c2b4;text-align:right}"
+    },
+    {
+      "name": "Handoff Row",
+      "kind": "custom",
+      "refersTo": "handoff-row",
+      "description": "Cross-playbook handoff; the canonical rose use.",
+      "html": "<a class=\"ds-ho\" href=\"#\"><span class=\"ds-hd\">out</span><span class=\"ds-hl\">blind-ssrf-oast</span></a>",
+      "css": ".ds-ho{display:flex;gap:10px;width:360px;padding:8px 10px;border-radius:8px;background:rgba(208,116,159,.11);text-decoration:none;transition:background 160ms}.ds-ho:hover{background:rgba(208,116,159,.18)}.ds-ho:focus-visible{outline:2px solid #9fbbd8;outline-offset:2px}.ds-hd{font:600 10.5px ui-monospace,monospace;color:#d0749f;width:22px}.ds-hl{font:12px ui-monospace,monospace;color:#e4e6e8}"
+    },
+    {
+      "name": "Wire Listing",
+      "kind": "custom",
+      "refersTo": "wire-block",
+      "description": "Numbered request lines in the darkest well.",
+      "html": "<ol class=\"ds-wire\"><li><span class=\"n\">1</span><span><b>GET</b> <span class=\"b\">{{</span><span class=\"v\">TARGET_URL</span><span class=\"b\">}}</span>/api <span class=\"h\">Connection:</span> X-Auth</span></li><li><span class=\"n\">2</span><span class=\"c\"># expect 403 from the gate</span></li></ol>",
+      "css": ".ds-wire{list-style:none;margin:0;padding:8px 0;width:480px;border-radius:12px;background:#101317;font:12.5px/1.6 ui-monospace,monospace;color:#e4e6e8}.ds-wire li{display:grid;grid-template-columns:30px 1fr;gap:6px;padding:3px 6px 3px 0}.ds-wire li:hover{background:rgba(255,255,255,.02)}.ds-wire .n{font-size:11px;color:#7d8691;text-align:right}.ds-wire .v{color:#9fbbd8}.ds-wire .b{color:#7d8691}.ds-wire .h{color:#6f87a3}.ds-wire .c{color:#7d8691;font-style:italic}"
+    }
+  ],
+  "narrative": {
+    "northStar": "Night Chart, quieted",
+    "overview": "The viewer charts the knowledge base the way a night nautical chart charts water: a calm, low-chroma slate ground for a dim room beside a terminal, a single depth ramp that says how deep an action goes, and flow drawn as soft curves only where the eye already is. It is an operating surface for practitioners mid-engagement, so it is dense and quiet: one-line rows, hairline rules, pill controls, and color spent only on meaning.\n\nThree voices share the page and never trade jobs. Pillars and section names are set in a semibold system sans. Anything an agent would type (ids, payloads, counts, variables) is mono. Prose is the system sans. The world explicitly refuses the green-on-black terminal and the boxed disassembler listing it replaced.\n\nMotion is the signature: focus flows. Hovering or selecting a playbook eases in its pivot curves and draws its handoff chords; views cross-fade on an exponential ease-out; reduced motion swaps instantly.",
+    "keyCharacteristics": [
+      "Dark slate tonal ladder (four steps) instead of shadows for structure.",
+      "One depth ramp encodes impact, shallow grey to pale, with destructive in rose.",
+      "Rose is reserved for handoffs and destructive hazard.",
+      "semibold sans names, mono machine text, sans prose.",
+      "Pills for controls, soft 8/12/16px corners for surfaces, hairlines for rules; no cards in cards.",
+      "System font stacks only; the page makes no request but `/kb-bundle.json`."
+    ],
+    "rules": [
+      {
+        "name": "The Rose Reserve Rule",
+        "body": "Rose means a handoff or destructive hazard. A primary action, a link, a selection or a brand accent is never rose; the main button is ink.",
+        "section": "colors"
+      },
+      {
+        "name": "The One Ramp Rule",
+        "body": "Impact is encoded by the depth ramp and only by it. Do not introduce a second scale (traffic lights, heat colors) for severity.",
+        "section": "colors"
+      },
+      {
+        "name": "The One Meaning Per Hue Rule",
+        "body": "Sea-glass is proof, amber is textbook, coral is failure, blue is data. A hue that means one thing is not borrowed for decoration.",
+        "section": "colors"
+      },
+      {
+        "name": "The Three Voices Rule",
+        "body": "semibold sans names, mono is anything an agent would type, sans explains. A machine string is never set in sans; a pillar name is never set in mono.",
+        "section": "typography"
+      },
+      {
+        "name": "The System Stack Rule",
+        "body": "Every face is a system stack. No web font, no font request: the viewer fetches nothing but `/kb-bundle.json`.",
+        "section": "typography"
+      },
+      {
+        "name": "The Tonal Ladder Rule",
+        "body": "Hover moves one step up the ladder; selection moves two and may add a hairline border. Depth is never faked with a hard or offset shadow.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "Do keep the primary action ink on slate (`ink` on `slate-ground`), one per view.",
+      "Do encode impact only with the four-step depth ramp, as dots, strips or mix bars.",
+      "Do set pillar and section names in the semibold sans and every id, payload, variable and count in mono.",
+      "Do separate surfaces with the slate ladder and 1px hairlines before reaching for a shadow.",
+      "Do draw flow as smooth curves, and draw it only for what is focused or selected.",
+      "Do keep the wordmark lowercase mono \"grimoire\", with no logo.",
+      "Do honor reduced motion: transitions and animations collapse to instant."
+    ],
+    "donts": [
+      "Don't use rose for anything but handoffs and destructive hazard.",
+      "Don't load web fonts or any asset other than `/kb-bundle.json`.",
+      "Don't box step blocks or nest cards inside cards.",
+      "Don't return to the green-on-black terminal or the boxed disassembler listing.",
+      "Don't use hard or offset shadows."
+    ]
+  }
+}

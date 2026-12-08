@@ -22,9 +22,8 @@ interface Placed extends Arc {
   lane: number;
 }
 
-const LANE = 11;
-const INSET = 12;
-const R = 5;
+const LANE = 12;
+const INSET = 14;
 
 function measure(container: HTMLElement, arcs: Arc[]): Placed[] {
   const top = container.getBoundingClientRect().top;
@@ -87,6 +86,8 @@ function measure(container: HTMLElement, arcs: Arc[]): Placed[] {
   return placed;
 }
 
+export const compactLaneWidth = (lanes: number): number => 10 + Math.max(1, lanes) * 10 + 8;
+
 export function laneWidth(lanes: number): number {
   return INSET + Math.max(1, lanes) * LANE + 6;
 }
@@ -97,8 +98,11 @@ export function Gutter({
   focus,
   deps,
   onLanes,
+  compact,
 }: {
   arcs: Arc[];
+  /** tighter lanes for small inline paths */
+  compact?: boolean;
   side: 'left' | 'right';
   focus: string | null;
   /** anything that changes layout */
@@ -134,7 +138,7 @@ export function Gutter({
   }, [arcs, ...deps]);
 
   const lanes = placed.reduce((m, x) => Math.max(m, x.lane + 1), 0);
-  const width = laneWidth(lanes);
+  const width = compact ? compactLaneWidth(lanes) : laneWidth(lanes);
   // edge = where arcs meet the content column; lanes grow away from it
   const edge = side === 'left' ? width : 0;
   const dir = side === 'left' ? -1 : 1;
@@ -143,6 +147,12 @@ export function Gutter({
   const ordered = [...placed].sort(
     (a, b) => Number(focus !== null && a.touches.includes(focus)) - Number(focus !== null && b.touches.includes(focus)),
   );
+
+  const buses = new Map<string, Placed[]>();
+  for (const p of placed) {
+    const k = `${p.bus ?? p.id}→${p.dst}`;
+    buses.set(k, [...(buses.get(k) ?? []), p]);
+  }
 
   return (
     <svg
@@ -154,18 +164,27 @@ export function Gutter({
       aria-hidden="true"
     >
       {ordered.map((p) => {
-        const x = edge + dir * (INSET + p.lane * LANE);
-        const down = p.y2 > p.y1 ? 1 : -1;
-        const r = Math.min(R, Math.abs(p.y2 - p.y1) / 2);
+        const x = edge + dir * ((compact ? 10 : INSET) + p.lane * (compact ? 10 : LANE));
         const tip = edge - dir * 1;
-        const d = [
-          `M ${edge} ${p.y1}`,
-          `H ${x - dir * r}`,
-          `Q ${x} ${p.y1} ${x} ${p.y1 + down * r}`,
-          `V ${p.y2 - down * r}`,
-          `Q ${x} ${p.y2} ${x - dir * r} ${p.y2}`,
-          `H ${tip + dir * 6}`,
-        ].join(' ');
+        let d: string;
+        const bus = compact ? (buses.get(`${p.bus ?? p.id}→${p.dst}`) ?? []) : [];
+        if (bus.length > 1) {
+          // several pivots into one step, drawn small: one spine down the lane, each source a short
+          // tap into it, so the fan reads as a single bus rather than a hatch of near-parallel curves
+          const down = p.y2 > p.y1 ? 1 : -1;
+          const far = bus.reduce((m, b) => (Math.abs(b.y1 - p.y2) > Math.abs(m.y1 - p.y2) ? b : m), bus[0]!);
+          const r = 6;
+          const tap = `M ${edge} ${p.y1} C ${x} ${p.y1} ${x} ${p.y1} ${x} ${p.y1 + down * r}`;
+          d =
+            far === p
+              ? `${tap} V ${p.y2 - down * r} C ${x} ${p.y2} ${x} ${p.y2} ${tip + dir * 6} ${p.y2}`
+              : tap;
+        } else {
+          // one continuous cubic: both handles sit beyond the lane so the curve's widest point lands
+          // on it (a cubic with equal handles reaches 3/4 of the way), leaving and entering flat
+          const cx2 = edge + (x - edge) / 0.75;
+          d = `M ${edge} ${p.y1} C ${cx2} ${p.y1} ${cx2} ${p.y2} ${tip + dir * 6} ${p.y2}`;
+        }
         const on = focus !== null && p.touches.includes(focus);
         return (
           <g key={p.id} className={`arc arc-${p.kind}${on ? ' is-on' : ''}`}>

@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { CommandPalette } from './CommandPalette.tsx';
-import { ArrowLeftIcon, SearchIcon } from './icons.tsx';
-import { isLabVerified, isTextbook, pillarNamespace, pillarOf } from './model.ts';
+import { ArrowLeftIcon, ListIcon, OrbitIcon, SearchIcon } from './icons.tsx';
+import { groupByPillar, isLabVerified, isTextbook, pillarNamespace, pillarOf } from './model.ts';
 import { PlaybookView } from './PlaybookView.tsx';
-import { SurfaceMap } from './SurfaceMap.tsx';
+import { SurfaceMap, type MapView } from './SurfaceMap.tsx';
 import type { KbBundle, Playbook } from './types.ts';
 
 interface Route {
@@ -30,6 +30,13 @@ export function App() {
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [status, setStatus] = useState<Playbook | null>(null);
   const filterRef = useRef<HTMLInputElement>(null);
+  // ?view=graph|list overrides the remembered view (for shared links)
+  const [view, setView] = useState<MapView>(() => {
+    const v = new URLSearchParams(window.location.search).get('view') ?? window.localStorage.getItem('grimoire.view');
+    return v === 'graph' ? 'graph' : 'list';
+  });
+  const [pillar, setPillar] = useState<string | null>(null);
+  useEffect(() => window.localStorage.setItem('grimoire.view', view), [view]);
 
   useEffect(() => {
     fetch('/kb-bundle.json')
@@ -90,17 +97,25 @@ export function App() {
         filterRef.current?.focus();
       } else if (!route.id && e.key === 't') {
         setShowTextbook((v) => !v);
+      } else if (!route.id && e.key === 'g') {
+        setView((v) => (v === 'list' ? 'graph' : 'list'));
+      } else if (!route.id && bundle && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+        e.preventDefault();
+        const ids = [null, ...groupByPillar(bundle.playbooks, showTextbook).map((g) => g.pillar.id)];
+        setPillar((cur) => {
+          const i = ids.indexOf(cur);
+          return ids[(i + (e.key === 'ArrowRight' ? 1 : ids.length - 1)) % ids.length] ?? null;
+        });
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [paletteOpen, route.id, query]);
+  }, [paletteOpen, route.id, query, bundle, showTextbook]);
 
   if (error) {
     return (
       <div className="fullscreen">
         <div className="fail">
-          <div className="eyebrow">bundle load failure</div>
           <h1>Could not load /kb-bundle.json</h1>
           <p>{error}</p>
           <pre>pnpm validate &amp;&amp; pnpm viewer</pre>
@@ -111,20 +126,22 @@ export function App() {
   if (!bundle) {
     return (
       <div className="fullscreen">
-        <div className="loading">loading /kb-bundle.json …</div>
+        <div className="loading" role="status">
+          <span className="loading-ring" aria-hidden="true" />
+          Loading /kb-bundle.json
+        </div>
       </div>
     );
   }
 
   const textbookCount = bundle.playbooks.filter(isTextbook).length;
-  const pillar = playbook ? pillarOf(playbook) : null;
+  const pbPillar = playbook ? pillarOf(playbook) : null;
 
   return (
     <div className="app">
       <header className="topbar">
-        <a href="#/" className="brand" aria-label="Grimoire, Surface map">
-          <Sigil />
-          <span className="brand-name">grimoire</span>
+        <a href="#/" className="brand" aria-label="grimoire, Surface map">
+          grimoire
         </a>
 
         <nav className="crumbs" aria-label="Location">
@@ -135,13 +152,34 @@ export function App() {
                 <span>Surface map</span>
                 <kbd>Esc</kbd>
               </a>
-              <span className="crumb-sep">/</span>
-              <code className="crumb-dim">{pillar ? pillarNamespace(pillar) : ''}</code>
-              <span className="crumb-sep">/</span>
+              <code className="crumb-dim">{pbPillar ? pillarNamespace(pbPillar) : ''}</code>
+              <span className="crumb-sep" aria-hidden="true" />
               <code className="crumb-cur">{playbook.id}</code>
             </>
           ) : (
-            <span className="crumb-cur crumb-title">Surface map</span>
+            <>
+              <span className="crumb-cur crumb-title">Surface map</span>
+              <div className="seg" role="radiogroup" aria-label="Map view (G)">
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={view === 'list'}
+                  className={view === 'list' ? 'is-on' : ''}
+                  onClick={() => setView('list')}
+                >
+                  <ListIcon size={13} /> List
+                </button>
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={view === 'graph'}
+                  className={view === 'graph' ? 'is-on' : ''}
+                  onClick={() => setView('graph')}
+                >
+                  <OrbitIcon size={13} /> Graph
+                </button>
+              </div>
+            </>
           )}
         </nav>
 
@@ -155,7 +193,7 @@ export function App() {
               <input
                 ref={filterRef}
                 type="search"
-                placeholder="filter: id, signal, tag"
+                placeholder={`Filter ${bundle.count} playbooks: id, signal, tag, CVE`}
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
               />
@@ -178,7 +216,7 @@ export function App() {
         )}
 
         <button type="button" className="jump" onClick={() => setPaletteOpen(true)} title="Jump to playbook (⌘K)">
-          <span>jump to playbook</span>
+          <span className="jump-label">Jump to playbook</span>
           <kbd>⌘K</kbd>
         </button>
       </header>
@@ -186,7 +224,6 @@ export function App() {
       {route.id && !playbook ? (
         <div className="fullscreen">
           <div className="fail">
-            <div className="eyebrow">not in bundle</div>
             <h1>
               No playbook <code>{route.id}</code>
             </h1>
@@ -201,9 +238,13 @@ export function App() {
         <main className="map-scroll" aria-label="Surface map">
           <SurfaceMap
             bundle={bundle}
+            view={view}
             showTextbook={showTextbook}
             onShowTextbook={setShowTextbook}
             query={query}
+            onQuery={setQuery}
+            pillar={pillar}
+            onPillar={setPillar}
             onStatus={setStatus}
           />
         </main>
@@ -241,7 +282,10 @@ export function App() {
             </span>
             <span className="spacer" />
             <span className="sl-keys">
-              <kbd>/</kbd> filter <kbd>T</kbd> textbook <kbd>⌘K</kbd> jump <kbd>↵</kbd> open
+              <kbd>/</kbd> filter <kbd>j</kbd>
+              <kbd>k</kbd> move <kbd>←</kbd>
+              <kbd>→</kbd> pillar <kbd>G</kbd> {view === 'list' ? 'graph' : 'list'} <kbd>T</kbd> textbook <kbd>⌘K</kbd>{' '}
+              jump
             </span>
           </>
         )}
@@ -257,16 +301,5 @@ export function App() {
         }}
       />
     </div>
-  );
-}
-
-/** The mark: a ruled square with a branch, i.e. a page of the manual that forks. */
-function Sigil() {
-  return (
-    <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true" className="sigil">
-      <rect x="1.5" y="1.5" width="15" height="15" rx="1.5" fill="none" stroke="currentColor" strokeWidth="1.3" />
-      <path d="M5 4.5v9M5 8.5h3.5a2 2 0 0 1 2 2V13.5M5 6.5h7" fill="none" stroke="currentColor" strokeWidth="1.3" />
-      <circle cx="12.5" cy="6.5" r="1.3" fill="var(--ok)" />
-    </svg>
   );
 }

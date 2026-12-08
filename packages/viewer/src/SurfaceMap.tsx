@@ -1,328 +1,484 @@
-import { useMemo, useState } from 'react';
-import { Gutter, laneWidth, type Arc } from './Gutter.tsx';
-import { ArrowUpRightIcon } from './icons.tsx';
+import { useEffect, useMemo, useState } from 'react';
+import { ArrowDownIcon, ArrowUpRightIcon, ChevronRightIcon } from './icons.tsx';
 import {
-  LAYERS,
+  IMPACT_ORDER,
+  PILLAR_SHORT,
   allHandoffs,
   groupByPillar,
+  impactMix,
   isLabVerified,
   isTextbook,
   matches,
   pillarNamespace,
+  provenanceRank,
   type HandoffRef,
-  type Layer,
   type PillarGroup,
 } from './model.ts';
-import { StepStrip, playbookHref } from './parts.tsx';
+import { BreakPath, Proof, StepPath, StepStrip, playbookHref } from './parts.tsx';
 import { SignalText } from './PlaybookView.tsx';
+import { GraphView } from './GraphView.tsx';
 import type { KbBundle, Playbook } from './types.ts';
+
+export type MapView = 'list' | 'graph';
+
+/** Rows a pillar shows in the all-pillars index before it folds into "+N more". */
+const CAP = 5;
+
+export interface MapCtx {
+  bundle: KbBundle;
+  groups: PillarGroup[];
+  handoffs: HandoffRef[];
+  shownHandoffs: HandoffRef[];
+  query: string;
+  focus: Playbook | null;
+  setFocus: (id: string | null) => void;
+  pillar: string | null;
+  onPillar: (id: string | null) => void;
+  onShowTextbook: () => void;
+  onQuery: (q: string) => void;
+}
 
 export function SurfaceMap({
   bundle,
+  view,
   showTextbook,
   onShowTextbook,
   query,
+  onQuery,
+  pillar,
+  onPillar,
   onStatus,
 }: {
   bundle: KbBundle;
+  view: MapView;
   showTextbook: boolean;
   onShowTextbook: (v: boolean) => void;
   query: string;
+  onQuery: (q: string) => void;
+  pillar: string | null;
+  onPillar: (id: string | null) => void;
   onStatus: (pb: Playbook | null) => void;
 }) {
   const groups = useMemo(() => groupByPillar(bundle.playbooks, showTextbook), [bundle, showTextbook]);
   const handoffs = useMemo(() => allHandoffs(bundle), [bundle]);
-  const [hoverPb, setHoverPb] = useState<string | null>(null);
-  const [hoverSig, setHoverSig] = useState<string | null>(null);
-
   const visible = useMemo(() => new Set(groups.flatMap((g) => g.shown.map((p) => p.id))), [groups]);
   const shownHandoffs = useMemo(
     () => handoffs.filter((h) => visible.has(h.from) && visible.has(h.to)),
     [handoffs, visible],
   );
-  const hiddenHandoffs = handoffs.length - shownHandoffs.length;
+  const [focusId, setFocusId] = useState<string | null>(null);
+  const focus = (focusId && bundle.playbooks.find((p) => p.id === focusId)) || null;
 
+  useEffect(() => onStatus(focus), [focus, onStatus]);
+
+  const ctx: MapCtx = {
+    bundle,
+    groups,
+    handoffs,
+    shownHandoffs,
+    query: query.trim(),
+    focus,
+    setFocus: setFocusId,
+    pillar,
+    onPillar,
+    onShowTextbook: () => onShowTextbook(true),
+    onQuery,
+  };
+
+  return (
+    <div className="map">
+      <Overview ctx={ctx} showTextbook={showTextbook} cells={view === 'list'} />
+      {view === 'list' ? <ListView ctx={ctx} /> : <GraphView ctx={ctx} />}
+    </div>
+  );
+}
+
+/* ───────────────────────── overview: fixed size, whatever the KB grows to ───────────────────────── */
+
+function Overview({ ctx, showTextbook, cells }: { ctx: MapCtx; showTextbook: boolean; cells: boolean }) {
+  const { bundle, groups, handoffs, pillar, onPillar } = ctx;
   const core = bundle.playbooks.filter((p) => !isTextbook(p));
   const verified = core.filter(isLabVerified).length;
   const textbook = bundle.playbooks.length - core.length;
   const signals = new Set(bundle.playbooks.flatMap((p) => p.surface?.required_signals ?? []));
   const kinds = [...new Set(bundle.playbooks.map((p) => p.target.kind))];
-  const q = query.trim();
-  const matchCount = q ? bundle.playbooks.filter((p) => visible.has(p.id) && matches(p, q)).length : null;
-
-  const related = useMemo(() => {
-    if (!hoverPb) return null;
-    const s = new Set<string>([hoverPb]);
-    for (const h of shownHandoffs) {
-      if (h.from === hoverPb) s.add(h.to);
-      if (h.to === hoverPb) s.add(h.from);
-    }
-    return s;
-  }, [hoverPb, shownHandoffs]);
-
-  const ctx: RowCtx = {
-    query: q,
-    hoverPb,
-    hoverSig,
-    related,
-    handoffs: shownHandoffs,
-    setHoverPb: (id) => {
-      setHoverPb(id);
-      onStatus(id ? (bundle.playbooks.find((p) => p.id === id) ?? null) : null);
-    },
-    setHoverSig,
-  };
 
   return (
-    <div className="map" onMouseLeave={() => setHoverSig(null)}>
-      <section className="root" aria-label="Knowledge base coverage">
-        <div className="root-head">
-          <span className="root-node" aria-hidden="true" />
-          <span className="eyebrow">Target</span>
-          {kinds.map((k) => (
-            <span key={k} className="root-kind">
+    <section className="ov" aria-label="Coverage by signal pillar">
+      <div className="ov-line">
+        <h1 className="ov-target">
+          <span className="ov-target-k">target</span> {kinds.join(' · ')}
+        </h1>
+        <p className="ov-facts">
+          <span>
+            <b>{core.length}</b> core
+          </span>
+          <span>
+            <b className="t-ok">
+              {verified}/{core.length}
+            </b>{' '}
+            lab_verified
+          </span>
+          <span>
+            <b className="t-tb">{textbook}</b> textbook {showTextbook ? 'shown' : 'hidden'}
+          </span>
+          <span>
+            <b>{groups.length}</b> pillars
+          </span>
+          <span>
+            <b>{signals.size}</b> signals
+          </span>
+          <span>
+            <b className="t-hand">{handoffs.length}</b> handoffs
+          </span>
+        </p>
+        <span className="spacer" />
+        <span className="ov-ramp" aria-label="Impact, shallow to deep">
+          impact
+          {IMPACT_ORDER.map((k) => (
+            <span key={k} className="ov-ramp-k">
+              <i className={`mix-${k}`} />
               {k}
             </span>
           ))}
-          <span className="root-flow">
-            evidence <b>→</b> signal <b>→</b> pillar <b>→</b> playbook
-          </span>
-        </div>
-        <dl className="stats">
-          <Stat k="core playbooks" v={String(core.length)} />
-          <Stat k="lab_verified" v={`${verified}/${core.length}`} tone="ok" />
-          <Stat k={`textbook · ${showTextbook ? 'shown' : 'hidden'}`} v={String(textbook)} tone="dim" />
-          <Stat k="signal pillars" v={String(groups.length)} />
-          <Stat k="distinct signals" v={String(signals.size)} />
-          <Stat
-            k={hiddenHandoffs > 0 && shownHandoffs.length === 0 ? 'handoffs · hidden' : 'handoffs'}
-            v={String(handoffs.length)}
-            tone="hand"
-          />
-        </dl>
-        <div className="root-legend" aria-label="Legend">
-          <span className="lg-item">
-            <span className="strip" aria-hidden="true">
-              <i className="strip-step mark-read_only" />
-              <i className="strip-step mark-state_changing" />
-              <i className="strip-step mark-noisy" />
-              <i className="strip-step mark-destructive" />
-              <i className="strip-end end-positive" />
-              <i className="strip-end end-negative" />
-            </span>
-            steps by impact: read_only · state_changing · noisy · destructive · end
-          </span>
-          <span className="lg-item">
-            <span className="prov prov-ok">LAB</span> lab_verified
-          </span>
-          <span className="lg-item">
-            <span className="prov prov-tb">TEXTBOOK</span> opt-in, unverified
-          </span>
-          <span className="lg-item">
-            <i className="lg lg-handoff" /> handoff
-          </span>
-          {matchCount !== null && (
-            <span className="lg-item lg-match">
-              {matchCount} match{matchCount === 1 ? '' : 'es'} for <code>{q}</code>
-            </span>
-          )}
-        </div>
-      </section>
-
-      <div className="cols">
-        {LAYERS.map((layer) => (
-          <LayerColumn
-            key={layer.id}
-            layer={layer}
-            groups={groups.filter((g) => g.pillar.layer === layer.id)}
-            ctx={ctx}
-            onShowTextbook={() => onShowTextbook(true)}
-            deps={[showTextbook, q]}
-          />
-        ))}
-      </div>
-    </div>
-  );
-}
-
-function Stat({ k, v, tone }: { k: string; v: string; tone?: string }) {
-  return (
-    <div className={`stat${tone ? ` stat-${tone}` : ''}`}>
-      <dt>{k}</dt>
-      <dd>{v}</dd>
-    </div>
-  );
-}
-
-interface RowCtx {
-  query: string;
-  hoverPb: string | null;
-  hoverSig: string | null;
-  related: Set<string> | null;
-  handoffs: HandoffRef[];
-  setHoverPb: (id: string | null) => void;
-  setHoverSig: (s: string | null) => void;
-}
-
-function LayerColumn({
-  layer,
-  groups,
-  ctx,
-  onShowTextbook,
-  deps,
-}: {
-  layer: Layer;
-  groups: PillarGroup[];
-  ctx: RowCtx;
-  onShowTextbook: () => void;
-  deps: unknown[];
-}) {
-  const [lanes, setLanes] = useState(0);
-  const shown = groups.reduce((n, g) => n + g.shown.length, 0);
-  const idsKey = groups.flatMap((g) => g.shown.map((p) => p.id)).join(' ');
-
-  const arcs: Arc[] = useMemo(() => {
-    const ids = new Set(idsKey.split(' '));
-    return ctx.handoffs
-        .filter((h) => ids.has(h.from) && ids.has(h.to))
-        .map((h) => ({
-          id: `${h.from}:${h.handoff.on}:${h.to}`,
-          src: `pb:${h.from}`,
-          dst: `pb:${h.to}`,
-          kind: `handoff handoff-${h.handoff.on}`,
-          bus: `on-${h.handoff.on}`,
-          touches: [h.from, h.to],
-        }));
-  }, [ctx.handoffs, idsKey]);
-
-  return (
-    <section className="layer" aria-label={layer.label}>
-      <header className="layer-head">
-        <span className="layer-ns">{layer.namespaces}</span>
-        <span className="layer-label">{layer.label}</span>
-        <span className="spacer" />
-        <span className="layer-count">{shown}</span>
-      </header>
-      <div className="layer-body" style={{ marginRight: lanes ? laneWidth(lanes) : 0 }}>
-        {arcs.length > 0 && (
-          <Gutter
-            arcs={arcs}
-            side="right"
-            focus={ctx.hoverPb}
-            deps={deps}
-            onLanes={setLanes}
-          />
-        )}
-        {groups.map((g) => (
-          <PillarSection key={g.pillar.id} g={g} ctx={ctx} onShowTextbook={onShowTextbook} />
-        ))}
-      </div>
-    </section>
-  );
-}
-
-function PillarSection({ g, ctx, onShowTextbook }: { g: PillarGroup; ctx: RowCtx; onShowTextbook: () => void }) {
-  const empty = g.shown.length === 0;
-  return (
-    <section className={`pillar${empty ? ' is-empty' : ''}`} aria-label={g.pillar.label}>
-      <header className="pillar-head">
-        <code className="pillar-ns">{pillarNamespace(g.pillar) || 'unclassified'}</code>
-        <span className="pillar-label">{g.pillar.label}</span>
-        <span className="spacer" />
-        <span className="pillar-count">
-          {g.shown.length}
-          {g.hidden.length > 0 && <span className="pillar-hidden">+{g.hidden.length}</span>}
         </span>
-      </header>
-      {g.shown.length > 0 && (
-        <ul className="rows">
-          {g.shown.map((pb) => (
-            <Row key={pb.id} pb={pb} ctx={ctx} />
-          ))}
-        </ul>
-      )}
-      {g.hidden.length > 0 && (
-        <div className="hidden-note">
-          <span className="hidden-count">
-            {g.hidden.length} textbook hidden
-          </span>
-          <span className="hidden-ids">{g.hidden.map((p) => p.id).join(', ')}</span>
-          <button type="button" className="link-btn" onClick={onShowTextbook}>
-            show
-          </button>
+        <button
+          type="button"
+          className={`ov-all${pillar === null ? ' is-on' : ''}`}
+          aria-pressed={pillar === null}
+          onClick={() => onPillar(null)}
+        >
+          All pillars
+        </button>
+      </div>
+      {cells && (
+        <div className="ov-cells" role="group" aria-label="Pillars">
+          {groups.map((g) => {
+            const coreN = g.all.filter((p) => !isTextbook(p)).length;
+            const tb = g.all.length - coreN;
+            const lab = g.all.filter((p) => !isTextbook(p) && isLabVerified(p)).length;
+            const mix = impactMix(g.shown);
+            const on = pillar === g.pillar.id;
+            return (
+              <button
+                key={g.pillar.id}
+                type="button"
+                className={`cell${on ? ' is-on' : ''}${g.shown.length === 0 ? ' is-empty' : ''}`}
+                aria-pressed={on}
+                onClick={() => onPillar(on ? null : g.pillar.id)}
+                title={`${g.pillar.label} · ${pillarNamespace(g.pillar)}`}
+              >
+                <span className="cell-name">{PILLAR_SHORT[g.pillar.id] ?? g.pillar.label}</span>
+                <span className="cell-n">
+                  <span className="cell-count">{coreN}</span>
+                  {tb > 0 && <span className="cell-tb">+{tb} textbook</span>}
+                  <span className="spacer" />
+                  {coreN > 0 && (
+                    <span className="cell-lab" title="lab_verified / core">
+                      {lab}/{coreN}
+                    </span>
+                  )}
+                </span>
+                <span className="mix" aria-hidden="true">
+                  {IMPACT_ORDER.map((k) =>
+                    mix[k] ? <i key={k} className={`mix-${k}`} style={{ flexGrow: mix[k] }} /> : null,
+                  )}
+                </span>
+              </button>
+            );
+          })}
         </div>
       )}
     </section>
   );
 }
 
-function Row({ pb, ctx }: { pb: Playbook; ctx: RowCtx }) {
-  const sigs = pb.surface?.required_signals ?? [];
-  const textbook = isTextbook(pb);
+/* ───────────────────────── list view: table + preview ───────────────────────── */
+
+type SortKey = 'id' | 'steps' | 'proof';
+
+function ListView({ ctx }: { ctx: MapCtx }) {
+  const { groups, query, pillar, focus, setFocus } = ctx;
+  const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({
+    key: 'proof',
+    dir: 1,
+  });
+
+  const sorter = (a: Playbook, b: Playbook): number => {
+    let d = 0;
+    if (sort.key === 'id') d = a.id.localeCompare(b.id);
+    else if (sort.key === 'steps') d = a.steps.length - b.steps.length;
+    else
+      d =
+        provenanceRank(a) - provenanceRank(b) ||
+        (b.verified_against.date ?? '').localeCompare(a.verified_against.date ?? '');
+    return (d || a.id.localeCompare(b.id)) * sort.dir;
+  };
+
+  const scoped = pillar ? groups.filter((g) => g.pillar.id === pillar) : groups;
+  const sections = scoped.map((g) => {
+    const rows = g.shown.filter((p) => matches(p, query)).sort(sorter);
+    const capped = !pillar && !query && rows.length > CAP + 1;
+    return {
+      g,
+      rows: capped ? rows.slice(0, CAP) : rows,
+      more: capped ? rows.length - CAP : 0,
+    };
+  });
+  const visibleRows = sections.flatMap((s) => s.rows);
+  const total = visibleRows.length;
+  const anyHo = visibleRows.some((p) => ctx.shownHandoffs.some((h) => h.from === p.id || h.to === p.id));
+
+  // keep a playbook in the preview: the focused one if still visible, else the first row
+  const preview = focus && visibleRows.includes(focus) ? focus : (visibleRows[0] ?? null);
+
+  // j / k walk the rows; the row link takes focus so Enter opens it
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null;
+      if (e.metaKey || e.ctrlKey || e.altKey || (t && /INPUT|TEXTAREA/.test(t.tagName))) return;
+      if (e.key !== 'j' && e.key !== 'k') return;
+      e.preventDefault();
+      const i = preview ? visibleRows.indexOf(preview) : -1;
+      const next = visibleRows[e.key === 'j' ? Math.min(visibleRows.length - 1, i + 1) : Math.max(0, i - 1)];
+      if (!next) return;
+      setFocus(next.id);
+      document.querySelector<HTMLElement>(`[data-pb="${CSS.escape(next.id)}"]`)?.focus();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [preview, visibleRows, setFocus]);
+
+  const head = (key: SortKey, label: string) => (
+    <button
+      type="button"
+      className={`th-btn${sort.key === key ? ' is-on' : ''}`}
+      onClick={() =>
+        setSort((s) => ({
+          key,
+          dir: s.key === key ? (s.dir === 1 ? -1 : 1) : 1,
+        }))
+      }
+      aria-label={`Sort by ${label}`}
+    >
+      {label}
+      {sort.key === key && <ArrowDownIcon size={10} className={`th-dir${sort.dir === 1 ? ' is-asc' : ''}`} />}
+    </button>
+  );
+
+  return (
+    <div className={`lv${anyHo ? '' : ' no-ho'}`}>
+      <div className="lv-table" role="table" aria-label="Playbooks">
+        <div className="lv-head" role="row">
+          <span role="columnheader">{head('id', 'playbook')}</span>
+          <span role="columnheader" className="lv-h-title">
+            title
+          </span>
+          <span role="columnheader">{head('steps', 'steps')}</span>
+          <span role="columnheader" className="lv-h-ho">
+            handoffs
+          </span>
+          <span role="columnheader" className="lv-h-proof">
+            {head('proof', 'proof')}
+          </span>
+        </div>
+        {total === 0 && (
+          <div className="empty">
+            <p>
+              No playbook {pillar ? 'in this pillar ' : ''}matches <code>{query}</code>.
+            </p>
+            <div className="empty-actions">
+              <button type="button" className="pill-btn" onClick={() => ctx.onQuery('')}>
+                Clear filter
+              </button>
+              {pillar && (
+                <button type="button" className="pill-btn" onClick={() => ctx.onPillar(null)}>
+                  Search all pillars
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+        {sections.map(({ g, rows, more }) =>
+          rows.length === 0 && (query || g.hidden.length === 0) ? null : (
+            <section key={g.pillar.id} className="grp" aria-label={g.pillar.label}>
+              {!pillar && (
+                <header className="grp-head">
+                  <button type="button" className="grp-name" onClick={() => ctx.onPillar(g.pillar.id)}>
+                    {g.pillar.label}
+                  </button>
+                  <code className="grp-ns">{pillarNamespace(g.pillar)}</code>
+                  <span className="spacer" />
+                  <span className="grp-n">{g.shown.length}</span>
+                </header>
+              )}
+              {rows.map((pb) => (
+                <Row key={pb.id} pb={pb} ctx={ctx} on={preview?.id === pb.id} />
+              ))}
+              {more > 0 && (
+                <button type="button" className="grp-more" onClick={() => ctx.onPillar(g.pillar.id)}>
+                  {more} more in {PILLAR_SHORT[g.pillar.id] ?? g.pillar.label}
+                  <ChevronRightIcon size={11} />
+                </button>
+              )}
+              {g.hidden.length > 0 && <HiddenNote g={g} onShow={ctx.onShowTextbook} />}
+            </section>
+          ),
+        )}
+      </div>
+      <Preview pb={preview} ctx={ctx} />
+    </div>
+  );
+}
+
+export function HiddenNote({ g, onShow }: { g: PillarGroup; onShow: () => void }) {
+  return (
+    <p className="hidden-note">
+      <span className="hidden-n">{g.hidden.length} textbook hidden</span>{' '}
+      <span className="hidden-ids">{g.hidden.map((p) => p.id).join(', ')}</span>{' '}
+      <button type="button" className="link-btn" onClick={onShow}>
+        show
+      </button>
+    </p>
+  );
+}
+
+function Row({ pb, ctx, on }: { pb: Playbook; ctx: MapCtx; on: boolean }) {
+  const out = ctx.shownHandoffs.filter((h) => h.from === pb.id);
+  const inn = ctx.shownHandoffs.filter((h) => h.to === pb.id);
+  const related =
+    ctx.focus !== null &&
+    ctx.focus.id !== pb.id &&
+    ctx.shownHandoffs.some(
+      (h) => (h.from === ctx.focus!.id && h.to === pb.id) || (h.to === ctx.focus!.id && h.from === pb.id),
+    );
+  return (
+    <a
+      role="row"
+      className={`row${on ? ' is-on' : ''}${related ? ' is-related' : ''}${isTextbook(pb) ? ' is-tb' : ''}`}
+      href={playbookHref(pb.id)}
+      data-pb={pb.id}
+      title={`${pb.id}\n${pb.title}`}
+      onMouseEnter={() => ctx.setFocus(pb.id)}
+      onFocus={() => ctx.setFocus(pb.id)}
+    >
+      <span role="cell" className="row-id">
+        {pb.id}
+      </span>
+      <span role="cell" className="row-title">
+        {pb.title}
+      </span>
+      <span role="cell" className="row-strip">
+        <StepStrip pb={pb} />
+      </span>
+      <span role="cell" className="row-ho">
+        {(out.length > 0 || inn.length > 0) && (
+          <span
+            className="ho-mark"
+            title={[
+              ...out.map((h) => `hands off to ${h.to} (on_${h.handoff.on})`),
+              ...inn.map((h) => `receives from ${h.from} (on_${h.handoff.on})`),
+            ].join('\n')}
+          >
+            <ArrowUpRightIcon size={11} />
+            {out.length > 0 && `${new Set(out.map((h) => h.to)).size} out`}
+            {out.length > 0 && inn.length > 0 && ' · '}
+            {inn.length > 0 && `${inn.length} in`}
+          </span>
+        )}
+      </span>
+      <span role="cell" className="row-proof">
+        <Proof pb={pb} short />
+      </span>
+    </a>
+  );
+}
+
+/* ───────────────────────── preview ───────────────────────── */
+
+export function Preview({ pb, ctx, compact }: { pb: Playbook | null; ctx: MapCtx; compact?: boolean }) {
+  if (!pb) {
+    return (
+      <aside className={`pv${compact ? ' pv-compact' : ''}`} aria-label="Preview">
+        <p className="pv-empty">Hover or press j / k to preview a playbook.</p>
+      </aside>
+    );
+  }
+  const v = pb.verified_against;
   const out = ctx.handoffs.filter((h) => h.from === pb.id);
   const inn = ctx.handoffs.filter((h) => h.to === pb.id);
-  const outTargets = [...new Set(out.map((h) => h.to))];
-
-  let state = '';
-  if (ctx.query && !matches(pb, ctx.query)) state = ' is-out';
-  if (ctx.hoverSig) state = sigs.includes(ctx.hoverSig) ? ' is-sig' : ' is-out';
-  if (ctx.related && !ctx.hoverSig) {
-    if (pb.id === ctx.hoverPb) state += ' is-hover';
-    else if (ctx.related.has(pb.id)) state += ' is-related';
-  }
-
   return (
-    <li className={`row-li${state}`}>
-      <a
-        className={`row${textbook ? ' row-tb' : ''}`}
-        href={playbookHref(pb.id)}
-        data-anchor={`pb:${pb.id}`}
-        onMouseEnter={() => ctx.setHoverPb(pb.id)}
-        onMouseLeave={() => ctx.setHoverPb(null)}
-        onFocus={() => ctx.setHoverPb(pb.id)}
-        onBlur={() => ctx.setHoverPb(null)}
-      >
-        <span className="row-top">
-          <span className="row-id">{pb.id}</span>
-          <span className="spacer" />
-          {(out.length > 0 || inn.length > 0) && (
-            <span
-              className="row-ho"
-              title={[
-                ...outTargets.map((t) => `hands off to ${t}`),
-                ...inn.map((h) => `receives from ${h.from} (on ${h.handoff.on})`),
-              ].join('\n')}
-            >
-              <ArrowUpRightIcon size={11} />
-              {out.length > 0 && <span>{outTargets.length} out</span>}
-              {inn.length > 0 && <span>{inn.length} in</span>}
+    <aside className={`pv${compact ? ' pv-compact' : ''}`} aria-label={`Preview of ${pb.id}`} aria-live="polite">
+      <div className="pv-in" key={pb.id}>
+        <h2 className="pv-title">{pb.title}</h2>
+        <p className="pv-meta">
+          <code>{pb.id}</code>
+          <span className={`tier ${isTextbook(pb) ? 'tier-tb' : 'tier-core'}`}>
+            {isTextbook(pb) ? 'textbook' : 'core'}
+          </span>
+        </p>
+        <p className={`pv-proof ${isLabVerified(pb) ? 'is-ok' : ''}`}>
+          <Proof pb={pb} />
+          {v.target_lab && (
+            <code className="pv-lab">
+              <BreakPath text={v.target_lab} />
+            </code>
+          )}
+          {!v.target_lab && v.source && (
+            <span className="pv-lab">
+              <BreakPath text={v.source} />
             </span>
           )}
-          <StepStrip pb={pb} />
-          {isLabVerified(pb) ? (
-            <span className="prov prov-ok" title={`lab_verified ${pb.verified_against.date ?? ''}`}>
-              LAB {pb.verified_against.date?.slice(5) ?? ''}
-            </span>
-          ) : textbook ? (
-            <span className="prov prov-tb">TEXTBOOK</span>
-          ) : (
-            <span className="prov prov-un">UNVERIFIED</span>
-          )}
-        </span>
-        <span className="row-title">{pb.title}</span>
-        <span className="row-sigs">
-          {sigs.map((s) => (
-            <span
-              key={s}
-              className={`sig sig-sm${ctx.hoverSig === s ? ' is-on' : ''}`}
-              onMouseEnter={() => ctx.setHoverSig(s)}
-              onMouseLeave={() => ctx.setHoverSig(null)}
-            >
-              <SignalText s={s} />
-            </span>
+        </p>
+        {!compact && <p className="pv-summary">{pb.summary.trim()}</p>}
+
+        <h3 className="pv-h">Required signals</h3>
+        <ul className="pv-sigs">
+          {(pb.surface?.required_signals ?? []).map((s) => (
+            <li key={s}>
+              <button type="button" className="sig-btn" onClick={() => ctx.onQuery(s)} title={`Filter by ${s}`}>
+                <SignalText s={s} />
+              </button>
+            </li>
           ))}
-        </span>
-      </a>
-    </li>
+        </ul>
+
+        <h3 className="pv-h">
+          Steps <span className="pv-n">{pb.steps.length}</span>
+        </h3>
+        <StepPath pb={pb} />
+
+        {(out.length > 0 || inn.length > 0) && (
+          <>
+            <h3 className="pv-h">Handoffs</h3>
+            <ul className="pv-ho">
+              {out.map((h, i) => (
+                <li key={`o${i}`}>
+                  <a href={playbookHref(h.to)} className="pv-ho-a">
+                    <span className="pv-ho-dir">on_{h.handoff.on}</span>
+                    <ArrowUpRightIcon size={11} />
+                    <code>{h.to}</code>
+                  </a>
+                </li>
+              ))}
+              {inn.map((h, i) => (
+                <li key={`i${i}`}>
+                  <a href={playbookHref(h.from)} className="pv-ho-a is-in">
+                    <span className="pv-ho-dir">from</span>
+                    <code>{h.from}</code>
+                    <span className="pv-ho-dir">on_{h.handoff.on}</span>
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+      </div>
+      <div className="pv-foot">
+        <a className="open-btn" href={playbookHref(pb.id)}>
+          Open playbook <kbd>↵</kbd>
+        </a>
+      </div>
+    </aside>
   );
 }

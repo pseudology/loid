@@ -145,3 +145,46 @@ export function RadarIcon({ size = 13, ...rest }: IconProps) {
     </svg>
   );
 }
+
+export function XIcon({ size = 12, ...rest }: IconProps) {
+  return (
+    <svg {...base(size)} {...rest}>
+      <path d="M18 6 6 18M6 6l12 12" />
+    </svg>
+  );
+}
+
+export function ArrowDownIcon({ size = 12, ...rest }: IconProps) {
+  return (
+    <svg {...base(size)} {...rest}>
+      <path d="M12 5v14M6 13l6 6 6-6" />
+    </svg>
+  );
+}
+
+export function ListIcon({ size = 13, ...rest }: IconProps) {
+  return (
+    <svg {...base(size)} {...rest}>
+      <path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01" />
+    </svg>
+  );
+}
+
+/** Radial chart: a centre, a ring, and a curve through it. */
+export function OrbitIcon({ size = 13, ...rest }: IconProps) {
+  return (
+    <svg {...base(size)} {...rest}>
+      <circle cx="12" cy="12" r="9" />
+      <circle cx="12" cy="12" r="2" />
+      <path d="M5.6 18.4C9 14 15 10 18.4 5.6" />
+    </svg>
+  );
+}
+
+export function ChevronRightIcon({ size = 12, ...rest }: IconProps) {
+  return (
+    <svg {...base(size)} {...rest}>
+      <path d="m9 18 6-6-6-6" />
+    </svg>
+  );
+}
