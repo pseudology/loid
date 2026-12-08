@@ -3,6 +3,7 @@
 
 export type Impact = 'read_only' | 'state_changing' | 'noisy' | 'destructive';
 export type Confidence = 'high' | 'medium' | 'low';
+export type ProvenanceKind = 'lab_verified' | 'authored_unverified';
 
 export interface Capture {
   name: string;
@@ -10,11 +11,52 @@ export interface Capture {
   description?: string;
 }
 
-export interface SuccessIndicator {
-  kind: 'http' | 'oast' | 'timing' | 'cli' | 'agent_trace';
+export interface HttpIndicator {
+  kind: 'http';
+  status?: number;
+  match?: string;
   confidence: Confidence;
-  [k: string]: unknown;
+  note?: string;
 }
+
+export interface OastIndicator {
+  kind: 'oast';
+  channel: 'dns' | 'http';
+  canary_var: string;
+  correlation_id?: string;
+  timeout_ms?: number;
+  confidence: Confidence;
+  note?: string;
+}
+
+export interface TimingIndicator {
+  kind: 'timing';
+  threshold_ms: number;
+  confidence: Confidence;
+  note?: string;
+}
+
+export interface CliIndicator {
+  kind: 'cli';
+  match: string;
+  confidence: Confidence;
+  note?: string;
+}
+
+export interface AgentTraceIndicator {
+  kind: 'agent_trace';
+  observation: string;
+  model?: string;
+  confidence: Confidence;
+  note?: string;
+}
+
+export type SuccessIndicator =
+  | HttpIndicator
+  | OastIndicator
+  | TimingIndicator
+  | CliIndicator
+  | AgentTraceIndicator;
 
 export interface Handoff {
   on: 'success' | 'failure' | 'completion';
@@ -45,6 +87,23 @@ export interface Step {
   notes?: string;
 }
 
+export interface Variable {
+  name: string;
+  type?: string;
+  external?: boolean;
+  constant?: boolean;
+  description?: string;
+}
+
+export interface Provenance {
+  provenance: ProvenanceKind | string;
+  target_lab?: string;
+  model?: string;
+  model_version?: string;
+  date?: string;
+  source?: string;
+}
+
 export interface Playbook {
   schema_version: string;
   id: string;
@@ -52,12 +111,12 @@ export interface Playbook {
   summary: string;
   category: string;
   tags?: string[];
-  target: { kind: string; [k: string]: unknown };
+  target: { kind: string; base_url_var?: string; provider?: string; notes?: string; [k: string]: unknown };
   surface?: { required_signals?: string[]; description?: string };
-  variables?: Array<{ name: string; type?: string; external?: boolean }>;
+  variables?: Variable[];
   workflow_start?: string;
   steps: Step[];
-  verified_against: { provenance: string; [k: string]: unknown };
+  verified_against: Provenance;
   references?: string[];
 }
 

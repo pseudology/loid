@@ -110,7 +110,7 @@ environment.
 pnpm validate       # schema + signal registry + fingerprints; writes kb-bundle.json (+ viewer copy)
 pnpm verify-labs    # every reference lab: technique works on the vulnerable build, fails on the patched one
 pnpm typecheck      # tsc across all packages
-pnpm viewer         # http://localhost:5173: Surface Map, then click a playbook for its step graph
+pnpm viewer         # http://localhost:5173: Surface Map, then click a playbook for its procedure
 ```
 
 `verify-labs` needs Docker only for the reference labs that declare it (it skips them
@@ -130,7 +130,7 @@ fingerprints.yaml       Passive fingerprint rules: observed responses -> registe
 labs/reference/         One reference lab per core playbook (pnpm verify-labs)
 packages/schema/        Zod schema (src/index.ts) + compiler (src/compile.ts)
 packages/mcp/           Local read-only stdio MCP server (3 tools)
-packages/viewer/        Vite + React + @xyflow/react: Surface Map and step graphs
+packages/viewer/        Vite + React: Surface Map and playbook listings
 packages/eval/          Eval harness: bare vs. Grimoire on blind labs (labs-blind/), RESULTS.md
 kb-bundle.json          Generated artifact (git-ignored), compiled from playbooks/
 ```
@@ -236,21 +236,32 @@ inferred server-side behavior, `*.present` = the mechanism exists.
 
 ## Viewer
 
-A local visualizer (`pnpm viewer`, http://localhost:5173).
+A local visual field manual (`pnpm viewer`, http://localhost:5173). It reads
+`kb-bundle.json` and makes no other request. Both levels are scrolling, readable documents
+rather than a zoomable canvas. Pivots and handoffs are drawn as jump arcs in a gutter, as in
+a disassembler listing.
 
-**Level 1, the Surface Map,** is generated from `kb-bundle.json`:
-- the target, then signal pillars (proxy or gateway, cache, fingerprinted stack, GraphQL, JWT,
-  OAuth, server-side fetch, body parsing, access control), then playbooks;
-- a playbook sits under the first pillar its required signals fall in;
-- the left border is green for `lab_verified`;
-- dashed edges are `pivots.handoffs`;
-- textbook playbooks are hidden behind a toggle, as in `kb_search`.
+**Level 1, the Surface Map:**
+- the target with KB counts, then the signal pillars (proxy or gateway, cache, fingerprinted
+  stack, GraphQL, JWT, OAuth, server-side fetch, body parsing, access control), then one row
+  per playbook;
+- each row shows the playbook's required signals, a strip of its steps coloured by impact,
+  and a `LAB` date stamp or a `TEXTBOOK` tag;
+- handoffs are violet arcs;
+- textbook playbooks are hidden by default (`T` toggles them), and each pillar names what it
+  is hiding;
+- hovering a signal highlights every playbook that needs it.
 
-**Level 2, the step graph,** opens when you click a playbook. Steps are laid out by pivot
-depth, with **green = `on_success`**, **red = `on_failure`** and grey = `on_completion`; a
-node's left border shows its `impact`. Click a step to inspect its intent, dataflow, session,
-success indicators and payloads. `← Surface map`, Esc or the browser's back button returns
-to the map (the URL is `#/playbook/<id>`).
+**Level 2, the playbook:**
+- a left column with the provenance stamp, triggering signals, which step sets and uses each
+  variable, and handoffs in and out;
+- the decision listing: numbered steps with SEND (payloads), EXPECT (success indicators),
+  GOTCHA, DATA (consumes/captures) and NEXT rows, and END steps last.
+
+**Keys and links:**
+- `#/playbook/<id>[/<step>]` links are shareable;
+- `j`/`k` move between steps, `/` filters, ⌘K jumps to a playbook;
+- Esc, the browser's back button or `← Surface map` returns to the map.
 
 ## Schema (v1.1.0)
 
