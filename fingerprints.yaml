@@ -174,6 +174,12 @@ rules:
       headers: { age: '^\d+$' }
     emits: [web.cache.present]
     confidence: medium
+  - id: vary-on-credentials
+    description: A response that varies on Authorization or Cookie (per-user content scoped only by Vary).
+    match:
+      headers: { vary: '(^|,)\s*(authorization|cookie)\s*(,|$)' }
+    emits: [web.cache.varies_on_credentials]
+    confidence: medium
 
   # ---- verbose errors --------------------------------------------------------
   - id: node-stack-trace

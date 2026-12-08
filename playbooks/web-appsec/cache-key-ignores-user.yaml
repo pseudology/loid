@@ -1,0 +1,162 @@
+schema_version: "1.1.0"
+id: cache-key-ignores-user
+title: "Cross-user cache leakage: a per-user response cached under a key that ignores who asked"
+summary: >
+  A cache in front of or inside the application stores a per-user response under a key that
+  leaves out the caller (Authorization, Cookie), the query string, or the request body, or it
+  ignores the directives meant to stop it (Cache-Control private/no-store, Vary:
+  Authorization/Cookie). The next caller to the same URL gets the first caller's data. This is
+  a cache-key and cacheability defect on ordinary routes, not web cache deception: nothing is
+  disguised as a static file. 2026 advisories hit Hono's cache middleware, Fiber's cache
+  middleware, Nuxt's payload cache and Next.js's image and fetch caches. Test with two
+  accounts of your own and a cache-busting key of your own, never by harvesting real users.
+category: web-appsec
+tags: [cache, cache-key, vary, cache-control, information-disclosure, hono, fiber, nuxt, nextjs]
+
+target:
+  kind: web
+  base_url_var: TARGET_URL
+
+surface:
+  description: >
+    Applies when responses are served from a cache (Age, X-Cache, CF-Cache-Status, or the same
+    generated value or ETag across requests) on routes that return per-user data, especially
+    when those responses rely on Vary: Authorization or Vary: Cookie rather than
+    Cache-Control: private.
+  required_signals:
+    - web.cache.present
+    - web.cache.varies_on_credentials
+
+variables:
+  - name: TARGET_URL
+    type: uri
+    external: true
+  - name: token_a
+    type: token
+    external: true
+    description: A session of your first test account.
+  - name: token_b
+    type: token
+    external: true
+    description: A session of your second test account.
+  - name: per_user_route
+    type: string
+    description: A route whose response is specific to the caller, e.g. /api/me or /account/_payload.json.
+  - name: leak_request
+    type: string
+    description: The request (context and URL) that returned the other account's data.
+
+workflow_start: cache-in-play
+steps:
+  - id: cache-in-play
+    intent: >
+      Confirm a shared cache is in play before anything else. Look for Age, X-Cache,
+      X-Cache-Status, CF-Cache-Status or X-Vercel-Cache headers. With none, request a public
+      endpoint twice and compare anything generated per render (a timestamp, request id, render
+      counter, ETag): identical values mean a cached copy. If nothing is cached, stop.
+    impact: read_only
+    consumes: [TARGET_URL]
+    payloads:
+      - "GET {{TARGET_URL}}/api/catalog   twice: same generated value or ETag, or Age/X-Cache: HIT = cached"
+    success_indicators:
+      - kind: http
+        status: 200
+        match: "a cache header (Age, X-Cache HIT) or an identical per-render value on the second request"
+        confidence: high
+    pivots:
+      on_success: [per-user-routes]
+      on_failure: [done-negative]
+
+  - id: per-user-routes
+    intent: >
+      List routes that return caller-specific data (profile, account, settings, billing, an
+      image or file rendered per user, Nuxt /<page>/_payload.json) and read their caching
+      headers. Candidates: Vary: Authorization or Vary: Cookie without Cache-Control: private;
+      Cache-Control: private or no-store on a route an app-level cache might still store; a
+      response that changes with a query parameter.
+    impact: read_only
+    consumes: [token_a]
+    payloads:
+      - "GET {{TARGET_URL}}/api/me   Authorization: Bearer {{token_a}}   (note Vary, Cache-Control, Age)"
+    captures:
+      - name: per_user_route
+        from: derived
+    pivots:
+      on_completion: [two-context-test]
+
+  - id: two-context-test
+    intent: >
+      Warm the route as account A, then request the SAME URL as account B and with no
+      credentials. Add a cache-busting query value of your own (?cb=<random>) to every request
+      in the test, so the key is yours alone and you never receive a real user's cached data;
+      drop it only for the query-string variant below. A's data in B's or the anonymous
+      response is the leak.
+    impact: noisy
+    consumes: [per_user_route, token_a, token_b]
+    payloads:
+      - "1. GET {{per_user_route}}?cb=<random>   as A      (warm)"
+      - "2. GET {{per_user_route}}?cb=<random>   as B      (A's data here = leak)"
+      - "3. GET {{per_user_route}}?cb=<random>   no credentials   (A's data, or 200 where it should be 401 = leak)"
+      - "Vary ignored by an app cache: routes that send Vary: Authorization or Vary: Cookie without Cache-Control: private   (Hono cache middleware < 4.12.18, CVE-2026-44457)"
+      - "Cache-Control: private / no-store ignored by an app cache   (Hono cache middleware < 4.11.7, CVE-2026-24472; Node, Deno and Bun rely on the middleware, Cloudflare Workers enforce it themselves)"
+      - "Query string left out of the key: GET /item?id=1 as A, then /item?id=2 as B; B gets A's response   (Fiber v3 cache middleware <= 3.1.0, default key generator is the path only, CVE-2026-30246; here a cache-busting query does not isolate you, so use a route and parameter only your accounts use)"
+      - "Nuxt payload cache: for a page under routeRules cache/swr/isr, warm the page as A, then GET /<page>/_payload.json as B or anonymous   (nuxt 4.4.0 to 4.5.0, CVE-2026-71316; the HTML stays protected, the payload leaks)"
+      - "Next.js image optimisation: an API route that returns an image varying by Cookie or Authorization, requested through /_next/image?url=<that route>&w=..&q=.. as A, then as B   (next < 14.2.31 and 15.0.0 to 15.4.4, CVE-2025-57752)"
+      - "Next.js server-side fetch cache keyed without the request body: only reachable where the app forwards your input as the body of a server fetch to a fixed URL; compare responses for different bodies   (App Router, next 13.0.0 to < 15.5.21 and 16.0.0 to < 16.2.11, CVE-2026-64648, and CVE-2026-64647 for non-UTF-8 bodies; the advisories give no request-level recipe)"
+    success_indicators:
+      - kind: http
+        status: 200
+        match: "account A's data returned to account B or to an anonymous request on the same URL"
+        confidence: high
+        note: >
+          B seeing its own data and the anonymous request refused means the key or the
+          directives are honored: try the next variant. Responses that differ only in a cache
+          header are not a leak.
+    captures:
+      - name: leak_request
+        from: derived
+    pivots:
+      on_success: [verify]
+      on_failure: [done-negative]
+
+  - id: verify
+    intent: >
+      Repeat the test with a new cache-busting value: A warms, B (or anonymous) receives A's
+      data again, and B gets its own data on a URL A has not warmed. Report the route and the
+      variant; do not collect other users' cached data.
+    impact: read_only
+    consumes: [leak_request]
+    success_indicators:
+      - kind: http
+        status: 200
+        match: "A's data served to B or anonymous on a fresh key, reproducibly"
+        confidence: high
+    pivots:
+      on_success: [done-positive]
+      on_failure: [done-negative]
+
+  - id: done-positive
+    intent: Terminal - a per-user response was cached under a key that ignores the caller and served to another context.
+    impact: read_only
+
+  - id: done-negative
+    intent: >
+      Terminal - nothing is cached, per-user routes are not cached (private/no-store honored or
+      the key includes credentials), or every variant kept the contexts apart.
+    impact: read_only
+
+verified_against:
+  provenance: lab_verified
+  target_lab: labs/reference/cache-key-ignores-user.lab.mjs
+  date: "2026-12-08"
+  source: "https://github.com/advisories/GHSA-p77w-8qqv-26rm"
+
+references:
+  - "https://github.com/advisories/GHSA-p77w-8qqv-26rm (hono cache middleware ignores Vary: Authorization / Cookie, CVE-2026-44457, 2026-05-09)"
+  - "https://github.com/advisories/GHSA-6wqw-2p9w-4vw4 (hono cache middleware ignores Cache-Control: private, CVE-2026-24472, 2026-01-27)"
+  - "https://github.com/advisories/GHSA-35hp-hqmv-8qg8 (fiber v3 cache key ignores the query string, CVE-2026-30246, 2026-04-28)"
+  - "https://github.com/advisories/GHSA-wm8w-6qjm-cv43 (nuxt runtime payload cache, CVE-2026-71316, 2026-08-05)"
+  - "https://github.com/advisories/GHSA-g5qg-72qw-gw5v (next image optimisation cache key, CVE-2025-57752, 2025-08-29)"
+  - "https://github.com/advisories/GHSA-68g3-v927-f742 (next fetch cache ignores the request body, CVE-2026-64648, 2026-07-22)"
+  - "https://github.com/advisories/GHSA-4633-3j49-mh5q (next fetch cache, non-UTF-8 bodies, CVE-2026-64647, 2026-07-22)"
+  - "CWE-524 (Use of Cache Containing Sensitive Information), CWE-525, CWE-436"
