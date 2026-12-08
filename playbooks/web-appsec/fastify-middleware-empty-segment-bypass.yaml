@@ -48,7 +48,7 @@ steps:
       HTML "Cannot GET /x". Both on one host strongly suggests Express code inside Fastify.
     impact: read_only
     payloads:
-      - "GET {{TARGET_URL}}/grimoire-404-probe   expect: {\"message\":\"Route GET:/grimoire-404-probe not found\",\"error\":\"Not Found\",\"statusCode\":404}"
+      - "GET {{TARGET_URL}}/no-such-route-404   expect: {\"message\":\"Route GET:/no-such-route-404 not found\",\"error\":\"Not Found\",\"statusCode\":404}"
     success_indicators:
       - kind: http
         status: 404

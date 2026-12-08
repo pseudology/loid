@@ -1,5 +1,5 @@
 // Build the publishable package: dist/server.js (the CLI), dist/index.js (library) and
-// dist/kb-bundle.json. @grimoire/schema is bundled in; the MCP SDK and zod stay dependencies.
+// dist/kb-bundle.json. @loid/schema is bundled in; the MCP SDK and zod stay dependencies.
 import { build } from 'esbuild';
 import { copyFileSync, existsSync, mkdirSync, rmSync } from 'node:fs';
 import { dirname, join } from 'node:path';

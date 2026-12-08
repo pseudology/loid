@@ -54,7 +54,7 @@ export async function start({ patched }) {
 
 export async function verify(base) {
   const http = client(base);
-  const nf = await http('GET', '/grimoire-404-probe');
+  const nf = await http('GET', '/no-such-route-404');
   const direct = await http('GET', '/admin/users');
   const merged = await http('GET', '//admin/users');
   const dots = await http('GET', '/api/../admin/users');

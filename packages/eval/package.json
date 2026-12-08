@@ -1,9 +1,9 @@
 {
-  "name": "@grimoire/eval",
+  "name": "@loid/eval",
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "3-arm agent eval (bare / HackTricks MCP / Grimoire MCP) against local JWT labs.",
+  "description": "3-arm agent eval (bare / HackTricks MCP / loid MCP) against local JWT labs.",
   "scripts": {
     "typecheck": "tsc --noEmit",
     "selftest": "tsx src/selftest.ts",
@@ -11,7 +11,7 @@
     "eval": "tsx src/run.ts"
   },
   "dependencies": {
-    "@grimoire/schema": "workspace:*",
+    "@loid/schema": "workspace:*",
     "@anthropic-ai/sdk": "^1.17.0",
     "@modelcontextprotocol/client": "^2.4.0",
     "@modelcontextprotocol/server": "^2.4.0",

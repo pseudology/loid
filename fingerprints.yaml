@@ -1,4 +1,4 @@
-# Grimoire passive fingerprint rules.
+# loid passive fingerprint rules.
 #
 # Each rule turns a raw HTTP response the agent has ALREADY observed into canonical
 # surface signals (signals.yaml), so kb_match_surface can match playbooks from what the

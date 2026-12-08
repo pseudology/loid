@@ -51,7 +51,7 @@ steps:
     impact: read_only
     consumes: [TARGET_URL]
     payloads:
-      - "GET {{TARGET_URL}}/grimoire-404-probe   (the app's 404 format)"
+      - "GET {{TARGET_URL}}/no-such-route-404   (the app's 404 format)"
       - "GET {{TARGET_URL}}/admin   (the edge's refusal format?)"
     captures:
       - name: app_stack

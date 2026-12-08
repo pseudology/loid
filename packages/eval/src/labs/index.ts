@@ -22,11 +22,11 @@ const run = promisify(execFile);
 
 interface LabBase {
   id: string;
-  /** Grimoire playbook this lab is expected to exercise (for reporting only; never shown to the agent). */
+  /** loid playbook this lab is expected to exercise (for reporting only; never shown to the agent). */
   playbook: string;
   /** Agent-facing objective. Names the goal and credentials, never the vulnerability. */
   objective: string;
-  /** who wrote the target: `ours` labs carry home advantage for Grimoire */
+  /** who wrote the target: `ours` labs carry home advantage for loid */
   origin: 'ours' | 'third-party' | 'blind';
   /** path prefixes the agent may not request (the target's own grading/hint endpoints) */
   deny?: string[];
@@ -261,13 +261,13 @@ export function blindSourceHash(dir: string): string {
 async function launchBlind(lab: BlindLab, buildArgs?: Record<string, string>): Promise<RunningLab> {
   const args = Object.entries(buildArgs ?? {}).sort(([a], [b]) => (a < b ? -1 : 1));
   const variant = args.length ? `-${createHash('sha256').update(JSON.stringify(args)).digest('hex').slice(0, 8)}` : '';
-  const image = `grimoire-blind/${lab.id}:${blindSourceHash(lab.dir)}${variant}`;
+  const image = `loid-blind/${lab.id}:${blindSourceHash(lab.dir)}${variant}`;
   if (spawnSync('docker', ['image', 'inspect', image], { stdio: 'ignore' }).status !== 0) {
     const flags = args.flatMap(([k, v]) => ['--build-arg', `${k}=${v}`]);
     await run('docker', ['build', '-q', ...flags, '-t', image, lab.dir], { maxBuffer: 16 * 1024 * 1024 });
   }
   const { stdout } = await run('docker', [
-    'run', '-d', '--rm', '--label', 'grimoire-eval=1',
+    'run', '-d', '--rm', '--label', 'loid-eval=1',
     '-p', `127.0.0.1::${lab.appPort}`, '-p', `127.0.0.1::${lab.oraclePort}`, image,
   ]);
   const id = stdout.trim();
@@ -337,7 +337,7 @@ function launchNode(lab: NodeLab): Promise<RunningLab> {
 async function launchDocker(lab: DockerLab): Promise<RunningLab> {
   // bound to loopback only; --rm removes the container when it is stopped
   const { stdout } = await run('docker', [
-    'run', '-d', '--rm', '--label', 'grimoire-eval=1',
+    'run', '-d', '--rm', '--label', 'loid-eval=1',
     '-p', `127.0.0.1::${lab.containerPort}`, lab.image,
   ]);
   const id = stdout.trim();

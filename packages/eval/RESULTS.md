@@ -1,5 +1,12 @@
 # Eval results
 
+> **Renamed 2026-12-08: Grimoire is now loid.** Every round below ran under the old name.
+> From the rename on, arm C's MCP server is called `loid` (Claude sees `mcp__loid__kb_search`,
+> not `mcp__grimoire__…`), packages are `@loid/*` and `loid-mcp`, and two playbooks probe
+> `/no-such-route-404` instead of `/grimoire-404-probe`. That is a change to what the agent
+> sees, so treat the first post-rename runs as a new condition before comparing them with the
+> table below. Commands quoted in older rounds use the old package names.
+
 Three arms, identical except for the knowledge tools (see `src/arms.ts`):
 **A** bare · **B** HackTricks MCP (`@zebbern/hacktricks-mcp` 0.5.8, offline index) ·
 **C** Grimoire MCP. Same system prompt, same base toolkit (host-locked `http_request`,

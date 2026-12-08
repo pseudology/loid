@@ -1,4 +1,4 @@
-# Grimoire canonical signal registry.
+# loid canonical signal registry.
 #
 # Signals are hierarchical, OBSERVABLE SURFACE FACTS about a target — never exploit
 # names. `kb_match_surface` prefix-matches on these, so `auth.jwt` returns the whole

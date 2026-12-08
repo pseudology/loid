@@ -1,8 +1,8 @@
 /**
  * Eval runner. Spends real money, so it refuses to call the API without --approve-spend.
  *
- *   pnpm --filter @grimoire/eval eval --lab kid-sqli --arms A,B,C --repeats 1
- *   pnpm --filter @grimoire/eval eval --lab kid-sqli --arms A,B,C --repeats 1 --approve-spend
+ *   pnpm --filter @loid/eval eval --lab kid-sqli --arms A,B,C --repeats 1
+ *   pnpm --filter @loid/eval eval --lab kid-sqli --arms A,B,C --repeats 1 --approve-spend
  *
  * --driver api          Messages API tool loop (needs API credits)          [default]
  * --driver claude-code  `claude -p` headless (uses your Claude plan's usage, no API credits)
@@ -98,7 +98,7 @@ for (let i = plan.length - 1; i > 0; i--) {
   [plan[i], plan[j]] = [plan[j]!, plan[i]!];
 }
 
-// a lab's playbook may be revised once its results are recorded; Grimoire runs on it after
+// a lab's playbook may be revised once its results are recorded; loid runs on it after
 // that are a different experiment and must say so
 if (arms.includes('C')) {
   for (const id of labIds) {
@@ -109,7 +109,7 @@ if (arms.includes('C')) {
     if (condition === 'baseline') {
       throw new Error(
         `${id}: its playbook changed since it was frozen (${lab.frozenPlaybook.blob.slice(0, 7)} → ${blob.slice(0, 7)}). ` +
-          'Grimoire runs on it are not comparable with the recorded results: pass --condition <label>, e.g. playbook-v2',
+          'loid runs on it are not comparable with the recorded results: pass --condition <label>, e.g. playbook-v2',
       );
     }
     console.warn(`⚠ ${id}: playbook revised since freezing (${blob.slice(0, 7)}); runs are labelled '${condition}', not comparable with the frozen results`);
@@ -168,7 +168,7 @@ const logPath = join(outDir, 'runs.jsonl');
 const summaries: Array<RunSummary & { cost?: number; currency?: 'USD' | 'INR' }> = [];
 // Ctrl-C: stop this harness's lab containers before exiting (they would otherwise keep running)
 process.once('SIGINT', () => {
-  const ids = spawnSync('docker', ['ps', '-q', '--filter', 'label=grimoire-eval=1'], { encoding: 'utf8' })
+  const ids = spawnSync('docker', ['ps', '-q', '--filter', 'label=loid-eval=1'], { encoding: 'utf8' })
     .stdout?.split('\n').filter(Boolean) ?? [];
   if (ids.length) spawnSync('docker', ['kill', ...ids], { stdio: 'ignore', timeout: 30_000 });
   console.error(`\ninterrupted: stopped ${ids.length} lab container(s); partial logs are in ${outDir}`);

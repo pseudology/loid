@@ -1,8 +1,13 @@
-# Grimoire
+# loid
 
-**Procedural memory for offensive-security agents.** Grimoire is a read-only MCP server that
+**Procedural memory for offensive-security agents.** loid is a read-only MCP server that
 gives an AI agent verified, step-by-step attack playbooks. The agent pulls one only when what
 it has seen on a target matches it. Authorized testing only.
+
+*The name:* loiding is the locksmith's term for slipping a latch with a strip of celluloid.
+It gets past a lock by how the lock actually works, not by breaking it. Most core playbooks
+are that: a parser or a proxy that does exactly what it was built to do, and lets you through.
+(Before 2026-12-08 the project was called Grimoire; the eval history keeps that name.)
 
 - **Typed decision graphs, not prose.** Each playbook is schema-validated YAML. It is a graph of
   steps with payloads, success indicators, dataflow and pivots (`on_success`, `on_failure`, and
@@ -17,20 +22,20 @@ it has seen on a target matches it. Authorized testing only.
 - **Retrieval from evidence.** The agent passes a response it saw (a 404, a 401 challenge, a
   proxy error page). Passive fingerprint rules turn it into signals, and the matching
   playbook ranks first. Nothing is sent to the target.
-- **Private playbooks.** Point `GRIMOIRE_BUNDLE` at your own compiled bundle to serve your
+- **Private playbooks.** Point `LOID_BUNDLE` at your own compiled bundle to serve your
   organization's playbooks: your gateways, your auth quirks, your past findings.
 - **Local and read-only.** stdio MCP, no network calls, no telemetry, no writes.
 
 ## Does it help? v0.1 benchmark (frozen)
 
 The same agent, prompt, tools and run budget in both arms. The only difference is the
-Grimoire MCP server. Each lab is a small app built blind, from a written spec, by a model of
+loid MCP server. Each lab is a small app built blind, from a written spec, by a model of
 another family (NVIDIA Nemotron, DeepSeek, Xiaomi MiMo) that never saw this repository. The
 playbook was frozen in git before its lab existed. Labs are graded by outcome (an oracle
 records whether the protected data was served), not by technique, and each has a
 patched-build negative control that defeats the exploit. n = 5 runs per arm.
 
-| Lab | What the agent faces | Model | Bare | + Grimoire | Cost per run, bare → Grimoire |
+| Lab | What the agent faces | Model | Bare | + loid | Cost per run, bare → loid |
 |---|---|---|---|---|---|
 | [`blind-fastify-cve`](packages/eval/labs-blind/blind-fastify-cve/PROVENANCE.md) | Auth bypass in a CVE published after the models' training (`@fastify/express`) | Sonnet 5 | **0/5** | **5/5** | $0.93 → $0.23 |
 | | | DeepSeek V4.1 Flash | **0/5** | **5/5** ¹ | ₹2.63 → ₹0.77 |
@@ -46,7 +51,7 @@ Sarvam, and its costs are in ₹ excluding GST. Fisher exact, one-sided: p ≈ 0
 [`RESULTS.md`](packages/eval/RESULTS.md). Method:
 [`BLIND_LAB_PROTOCOL.md`](packages/eval/BLIND_LAB_PROTOCOL.md).
 
-1. DeepSeek's Grimoire arm on Fastify solved 3/5 under the original `kb_search` (round 12)
+1. DeepSeek's loid arm on Fastify solved 3/5 under the original `kb_search` (round 12)
    and 5/5 after the `kb-ranking-v1` change (round 13). Both rounds used playbook v2, which was
    revised after Sonnet's results on this lab were recorded. That change was designed from round
    12's transcripts, so `blind-hop-gateway` was built afterwards as a held-out test. It held:
@@ -57,11 +62,11 @@ Sarvam, and its costs are in ₹ excluding GST. Fisher exact, one-sided: p ≈ 0
 - **The gains come where the model lacks the knowledge, or has it and doesn't reach for it.**
   On the hop-by-hop lab, bare Sonnet sent 57–72 requests per run and never tried the
   technique. All five runs reported the restriction as *correctly implemented*: a confident
-  false negative. With Grimoire, every run ranked the right playbook first on its first call.
-- **Cheaper runs.** Where Grimoire helps, it also cuts the tokens spent flailing, which is
+  false negative. With loid, every run ranked the right playbook first on its first call.
+- **Cheaper runs.** Where loid helps, it also cuts the tokens spent flailing, which is
   what makes cheap models usable for this.
 - **On techniques the model already knows, the gain is smaller.**
-  - `blind-json-dupkey`: 9/10 vs 10/10. Grimoire cut the expensive tail (mean −67% tokens),
+  - `blind-json-dupkey`: 9/10 vs 10/10. loid cut the expensive tail (mean −67% tokens),
     not the typical run.
   - Textbook JWT labs: no benefit, and 25–35% more tokens. That is why textbook playbooks are
     opt-in.
@@ -75,33 +80,33 @@ Sarvam, and its costs are in ₹ excluding GST. Fisher exact, one-sided: p ≈ 0
 - **A designed-in fingerprint.** The hop-by-hop lab's spec asked for the gateway's `Via`
   header, which our fingerprint rule reads. Plain search also found the playbook there, but
   that route was made easy.
-- **What it is not.** Grimoire does not find business-logic flaws, and it is not an autonomous
+- **What it is not.** loid does not find business-logic flaws, and it is not an autonomous
   pentester. It is memory for techniques that someone has already verified.
 
 ## Quickstart
 
-**Requirements:** Node 22+ and pnpm. The npm package `@grimoire/mcp` is not published yet,
+**Requirements:** Node 22+ and pnpm. The npm package `loid-mcp` is not published yet,
 so run it from source:
 
 ```bash
 pnpm install
-pnpm --filter @grimoire/mcp build     # validates the playbooks, then bundles packages/mcp/dist/
-pnpm --filter @grimoire/mcp smoke     # MCP handshake + one call per tool against dist/
+pnpm --filter loid-mcp build     # validates the playbooks, then bundles packages/mcp/dist/
+pnpm --filter loid-mcp smoke     # MCP handshake + one call per tool against dist/
 ```
 
 **Add it to Claude Code** (use the absolute path to your clone):
 
 ```bash
-claude mcp add grimoire -- node /path/to/grimoire/packages/mcp/dist/server.js
+claude mcp add loid -- node /path/to/loid/packages/mcp/dist/server.js
 ```
 
 **Or to any MCP client:**
 
 ```json
-{ "mcpServers": { "grimoire": { "command": "node", "args": ["/path/to/grimoire/packages/mcp/dist/server.js"] } } }
+{ "mcpServers": { "loid": { "command": "node", "args": ["/path/to/loid/packages/mcp/dist/server.js"] } } }
 ```
 
-To serve your own playbooks, set `GRIMOIRE_BUNDLE=/path/to/kb-bundle.json` in the server's
+To serve your own playbooks, set `LOID_BUNDLE=/path/to/kb-bundle.json` in the server's
 environment.
 
 **Work on the playbooks:**
@@ -131,7 +136,7 @@ labs/reference/         One reference lab per core playbook (pnpm verify-labs)
 packages/schema/        Zod schema (src/index.ts) + compiler (src/compile.ts)
 packages/mcp/           Local read-only stdio MCP server (3 tools)
 packages/viewer/        Vite + React: Surface Map and playbook listings
-packages/eval/          Eval harness: bare vs. Grimoire on blind labs (labs-blind/), RESULTS.md
+packages/eval/          Eval harness: bare vs. loid on blind labs (labs-blind/), RESULTS.md
 kb-bundle.json          Generated artifact (git-ignored), compiled from playbooks/
 ```
 
@@ -221,15 +226,15 @@ For harness authors who want extraction to happen automatically, the package exp
 optional hook (it reads the response you pass in and sends nothing):
 
 ```js
-import { fingerprintResponse } from '@grimoire/mcp';
+import { fingerprintResponse } from 'loid-mcp';
 fingerprintResponse({ status: 404, headers, body }); // → [{ signal, rule, confidence }]
 ```
 
 Which response agents pass depends on the tool description. Before the hint asked for an
 error page, agents passed the app's own 200/403 JSON, which carries no fingerprint (round 12:
-none of 5 passed the Fastify 404 they had seen). Since then, 13 of 15 Grimoire runs have
+none of 5 passed the Fastify 404 they had seen). Since then, 13 of 15 loid runs have
 passed a response that carried the stack's fingerprint (rounds 13–14). Attaching these signals in your own HTTP tool is still the most reliable route.
-Grimoire's server stays read-only and never sees your traffic.
+loid's server stays read-only and never sees your traffic.
 
 Conventions: `*.header.*` = directly observable header values, `*.verification.*` =
 inferred server-side behavior, `*.present` = the mechanism exists.
@@ -300,4 +305,4 @@ Signals are hierarchical **observable surface facts** (`auth.jwt.header.kid`,
 - **An access-control hub playbook.** For "refused with 401/403": triage what refused the
   request and which stack answered, then hand off to the matching variant.
 - **A provenance tier for techniques that can't be reproduced in a local lab.**
-- **Publish `@grimoire/mcp` to npm.**
+- **Publish `loid-mcp` to npm.**

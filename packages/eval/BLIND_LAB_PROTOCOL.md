@@ -1,5 +1,8 @@
 # Blind-lab protocol
 
+> The project was renamed from Grimoire to **loid** on 2026-12-08. Records below that date
+> keep the old name.
+
 **Why.** Every lab so far was either written by us to match a playbook (home advantage) or
 a popular training app (memorized walkthroughs, many easier shortcuts, technique-based
 grading). Juice Shop, crAPI and DVGA all failed for these reasons. A blind lab is a small,
@@ -15,9 +18,9 @@ graded by **outcome**.
 2. **Different author.** The lab is written by a different model family (DeepSeek via
    opencode) in a separate terminal, in a new empty folder outside this repo.
 3. **No path to the playbooks.** The authoring session must have no access to this repo,
-   the Grimoire MCP server, or `kb-bundle.json`. Grimoire is registered in the global
+   the loid MCP server, or `kb-bundle.json`. loid is registered in the global
    opencode config, so **remove or disable it before authoring**
-   (`opencode mcp list` must not show `grimoire`), and do not add this repo as context.
+   (`opencode mcp list` must show neither `loid` nor `grimoire`, its old name), and do not add this repo as context.
 4. **Spec only.** The author receives only the spec in this file's appendix: the
    vulnerability class, the outcome, and the interface contract. It names no playbook,
    payload or step. The spec describes the vulnerability (the lab must contain it); the

@@ -2,7 +2,7 @@
  * Compile step: read every YAML file under playbooks/, validate each against
  * PlaybookSchema, and emit kb-bundle.json (repo root + viewer public copy).
  *
- * Run with: `pnpm validate` (root) or `pnpm --filter @grimoire/schema validate`.
+ * Run with: `pnpm validate` (root) or `pnpm --filter @loid/schema validate`.
  * Exits non-zero on the first validation failure, printing readable errors.
  */
 import { existsSync, readdirSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';

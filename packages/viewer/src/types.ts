@@ -1,4 +1,4 @@
-// Minimal structural mirror of @grimoire/schema for the dev viewer.
+// Minimal structural mirror of @loid/schema for the dev viewer.
 // (Kept local so the viewer carries no zod/schema runtime dependency.)
 
 export type Impact = 'read_only' | 'state_changing' | 'noisy' | 'destructive';

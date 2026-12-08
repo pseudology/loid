@@ -1,5 +1,5 @@
 ---
-name: grimoire viewer
+name: loid viewer
 description: A night chart of the knowledge base; calm slate ground, one depth ramp for impact, flow drawn only where the eye is.
 colors:
   slate-ground: "#15181d"
@@ -144,7 +144,7 @@ components:
     padding: "8px 0"
 ---
 
-# Design System: grimoire viewer
+# Design System: loid viewer
 
 ## Overview
 
@@ -214,7 +214,7 @@ A near-monochrome slate night with a misty blue-grey ramp and four small signal 
 - **Id** (mono 500, 12.5px): playbook ids in rows; step ids rise to mono 600 14px.
 - **Numeral** (mono 600, 19px, 1): pillar counts.
 - **Label** (mono 10.5px, 0.06em, uppercase): sortable table column headers only.
-- **Wordmark** (mono 600, 15px, lowercase "grimoire"): the only brand mark; there is no logo.
+- **Wordmark** (mono 600, 15px, lowercase "loid"): the only brand mark; there is no logo.
 
 ### Named Rules
 **The Three Voices Rule.** Semibold sans names, mono is anything an agent would type, regular sans explains. A pillar group head always sits after a hairline and extra space, with a count chip, so it never reads as a row. A machine string is never set in sans; a pillar name is never set in mono.
@@ -292,7 +292,7 @@ Soft corners and pills. Surfaces use 8px (inline wells, signal chips, handoff ro
 - **Do** set pillar and section names in the semibold sans and every id, payload, variable and count in mono.
 - **Do** separate surfaces with the slate ladder and 1px hairlines before reaching for a shadow.
 - **Do** draw flow as smooth curves, and draw it only for what is focused or selected.
-- **Do** keep the wordmark lowercase mono "grimoire", with no logo.
+- **Do** keep the wordmark lowercase mono "loid", with no logo.
 - **Do** honor reduced motion: transitions and animations collapse to instant.
 
 ### Don't:

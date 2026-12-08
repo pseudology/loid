@@ -4,7 +4,7 @@
 // container. Vulnerable: traefik v3.7.17, where sanitizePath (on by default) leaves
 // "/..;x/" unresolved, so /public/..;x/admin matches the public router and the backend
 // resolves it to /admin. Patched: traefik v3.7.18 (the same config, the fixed release).
-// Needs Docker. Containers are labelled grimoire-reference=1 and removed on close.
+// Needs Docker. Containers are labelled loid-reference=1 and removed on close.
 import { spawnSync } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -38,7 +38,7 @@ const docker = (...args) => {
 };
 
 export async function start({ patched }) {
-  const id = `grimoire-ref-traefik-${randomBytes(4).toString('hex')}`;
+  const id = `loid-ref-traefik-${randomBytes(4).toString('hex')}`;
   const password = randomBytes(12).toString('hex');
   const sha = createHash('sha1').update(password).digest('base64');
   const dynamic = [
@@ -64,7 +64,7 @@ export async function start({ patched }) {
     '          - url: "http://app:8080"',
     '',
   ].join('\n');
-  const dir = mkdtempSync(join(tmpdir(), 'grimoire-traefik-'));
+  const dir = mkdtempSync(join(tmpdir(), 'loid-traefik-'));
   writeFileSync(join(dir, 'dynamic.yml'), dynamic);
   const cleanup = () => {
     spawnSync('docker', ['rm', '-f', `${id}-proxy`, `${id}-app`], { stdio: 'ignore' });
@@ -72,9 +72,9 @@ export async function start({ patched }) {
     rmSync(dir, { recursive: true, force: true });
   };
   try {
-    docker('network', 'create', '--label', 'grimoire-reference=1', id);
-    docker('run', '-d', '--name', `${id}-app`, '--network', id, '--network-alias', 'app', '--label', 'grimoire-reference=1', IMAGES.node, 'node', '-e', BACKEND);
-    docker('create', '--name', `${id}-proxy`, '--network', id, '--label', 'grimoire-reference=1', '-p', '127.0.0.1::80',
+    docker('network', 'create', '--label', 'loid-reference=1', id);
+    docker('run', '-d', '--name', `${id}-app`, '--network', id, '--network-alias', 'app', '--label', 'loid-reference=1', IMAGES.node, 'node', '-e', BACKEND);
+    docker('create', '--name', `${id}-proxy`, '--network', id, '--label', 'loid-reference=1', '-p', '127.0.0.1::80',
       patched ? IMAGES.patched : IMAGES.vulnerable,
       '--entryPoints.web.address=:80', '--providers.file.filename=/dynamic.yml', '--log.level=ERROR');
     docker('cp', join(dir, 'dynamic.yml'), `${id}-proxy:/dynamic.yml`);

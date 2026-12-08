@@ -197,7 +197,7 @@ export async function runOnceClaudeCode(opts: {
   };
 
   const target = await launchLab(lab);
-  const workdir = mkdtempSync(join(tmpdir(), 'grimoire-eval-'));
+  const workdir = mkdtempSync(join(tmpdir(), 'loid-eval-'));
   try {
     // --- MCP config: the lab toolkit + the arm's knowledge server -----------------
     const servers: Record<string, { command: string; args: string[]; cwd?: string; env?: Record<string, string> }> = {

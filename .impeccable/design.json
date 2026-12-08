@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "generatedAt": "2026-12-08T07:02:28.565Z",
-  "title": "Design System: grimoire viewer",
+  "title": "Design System: loid viewer",
   "extensions": {
     "colorMeta": {
       "slate-ground": {
@@ -355,7 +355,7 @@
       },
       "wordmark": {
         "displayName": "Wordmark",
-        "purpose": "Lowercase \"grimoire\"; the only brand mark."
+        "purpose": "Lowercase \"loid\"; the only brand mark."
       }
     },
     "shadows": [
@@ -541,7 +541,7 @@
       "Do set pillar and section names in the semibold sans and every id, payload, variable and count in mono.",
       "Do separate surfaces with the slate ladder and 1px hairlines before reaching for a shadow.",
       "Do draw flow as smooth curves, and draw it only for what is focused or selected.",
-      "Do keep the wordmark lowercase mono \"grimoire\", with no logo.",
+      "Do keep the wordmark lowercase mono \"loid\", with no logo.",
       "Do honor reduced motion: transitions and animations collapse to instant."
     ],
     "donts": [

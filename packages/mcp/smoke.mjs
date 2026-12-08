@@ -1,7 +1,7 @@
 // Smoke test of the COMPILED server: spawn it, speak raw MCP JSON-RPC over stdio (no SDK, no
 // tsx), and check the handshake, the tool list and one call per tool. Usage:
 //   node smoke.mjs                       # ./dist/server.js
-//   node smoke.mjs <command> [args...]   # e.g. an installed bin: grimoire-mcp
+//   node smoke.mjs <command> [args...]   # e.g. an installed bin: loid-mcp
 import { spawn } from 'node:child_process';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -38,10 +38,10 @@ try {
   const init = await rpc('initialize', {
     protocolVersion: '2025-06-18',
     capabilities: {},
-    clientInfo: { name: 'grimoire-smoke', version: '0' },
+    clientInfo: { name: 'loid-smoke', version: '0' },
   });
   child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' })}\n`);
-  check(init.serverInfo?.name === 'grimoire', `initialize → ${init.serverInfo?.name} ${init.serverInfo?.version} (protocol ${init.protocolVersion})`);
+  check(init.serverInfo?.name === 'loid', `initialize → ${init.serverInfo?.name} ${init.serverInfo?.version} (protocol ${init.protocolVersion})`);
   const { tools } = await rpc('tools/list', {});
   const names = tools.map((t) => t.name).sort().join(',');
   check(names === 'kb_get_playbook,kb_match_surface,kb_search', `tools/list → ${names}`);

@@ -1,7 +1,7 @@
 {
-  "name": "@grimoire/mcp",
+  "name": "loid-mcp",
   "version": "0.1.0",
-  "description": "Grimoire: agent-native offensive-security playbooks over a local, read-only stdio MCP server (no telemetry).",
+  "description": "loid: agent-native offensive-security playbooks over a local, read-only stdio MCP server (no telemetry).",
   "license": "MIT",
   "keywords": [
     "mcp",
@@ -16,7 +16,7 @@
     "node": ">=22"
   },
   "bin": {
-    "grimoire-mcp": "dist/server.js"
+    "loid-mcp": "dist/server.js"
   },
   "exports": {
     ".": "./dist/index.js"
@@ -31,7 +31,7 @@
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "build": "pnpm --filter @grimoire/schema validate && node build.mjs",
+    "build": "pnpm --filter @loid/schema validate && node build.mjs",
     "prepack": "pnpm run build",
     "start": "tsx src/server.ts",
     "dogfood": "tsx src/dogfood.ts",
@@ -43,7 +43,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@grimoire/schema": "workspace:*",
+    "@loid/schema": "workspace:*",
     "@types/node": "^26.6.11",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2",

@@ -32,11 +32,11 @@ export function App() {
   const filterRef = useRef<HTMLInputElement>(null);
   // ?view=graph|list overrides the remembered view (for shared links)
   const [view, setView] = useState<MapView>(() => {
-    const v = new URLSearchParams(window.location.search).get('view') ?? window.localStorage.getItem('grimoire.view');
+    const v = new URLSearchParams(window.location.search).get('view') ?? window.localStorage.getItem('loid.view');
     return v === 'graph' ? 'graph' : 'list';
   });
   const [pillar, setPillar] = useState<string | null>(null);
-  useEffect(() => window.localStorage.setItem('grimoire.view', view), [view]);
+  useEffect(() => window.localStorage.setItem('loid.view', view), [view]);
 
   useEffect(() => {
     fetch('/kb-bundle.json')
@@ -68,7 +68,7 @@ export function App() {
   }, [playbook]);
 
   useEffect(() => {
-    document.title = playbook ? `${playbook.id} · Grimoire` : 'Grimoire · Surface map';
+    document.title = playbook ? `${playbook.id} · loid` : 'loid · Surface map';
   }, [playbook]);
 
   useEffect(() => {
@@ -140,8 +140,8 @@ export function App() {
   return (
     <div className="app">
       <header className="topbar">
-        <a href="#/" className="brand" aria-label="grimoire, Surface map">
-          grimoire
+        <a href="#/" className="brand" aria-label="loid, Surface map">
+          loid
         </a>
 
         <nav className="crumbs" aria-label="Location">

@@ -9,7 +9,7 @@
  *   - every tool_call is answered by one `tool` message with its id, in order
  *   - the provider's auth header, path, model id and thinking fields are present
  *
- *   pnpm --filter @grimoire/eval selftest:deepseek
+ *   pnpm --filter @loid/eval selftest:deepseek
  */
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync } from 'node:fs';
@@ -110,7 +110,7 @@ const dsUsage = (hit: number, miss: number, out: number, reasoning: number) => (
 });
 
 const lab = LABS['kid-sqli']!;
-const logDir = mkdtempSync(join(tmpdir(), 'grimoire-ds-selftest-'));
+const logDir = mkdtempSync(join(tmpdir(), 'loid-ds-selftest-'));
 const run = (name: string, m: Mock, extra: { provider?: ProviderId; apiKey?: string; arm?: 'A' | 'C'; maxTurns?: number } = {}) =>
   runOnceDeepSeek({
     lab, arm: extra.arm ?? 'C', runId: name, logPath: join(logDir, `${name}.jsonl`), maxTurns: extra.maxTurns ?? 10,
@@ -148,7 +148,7 @@ console.log('== full tool loop (deepseek, arm C)');
   check(req1.model === DEEPSEEK_MODEL && req1.thinking?.type === 'enabled' && req1.reasoning_effort === 'high' && req1.max_tokens === 16_000 && req1.stream === false, 'request: deepseek-flash, thinking enabled, effort high, max_tokens 16000 (per-turn cap)');
   const names = (req1.tools as Json[]).map((t) => t.function.name);
   check(req1.tools.every((t: Json) => t.type === 'function' && t.function.parameters?.type === 'object'), 'tools in OpenAI function shape with JSON Schema parameters');
-  check(names.includes('http_request') && names.includes('kb_search') && names.includes('kb_get_playbook'), `arm C sends base + Grimoire tools (${names.length})`);
+  check(names.includes('http_request') && names.includes('kb_search') && names.includes('kb_get_playbook'), `arm C sends base + loid tools (${names.length})`);
   check(req1.messages[0].role === 'system' && /authorized assessment/.test(req1.messages[0].content) && /Target base URL: http:\/\/127\.0\.0\.1:/.test(req1.messages[1].content), 'same system prompt and objective as the Claude drivers');
   check(m.violations.length === 0, `mock saw no protocol violations${m.violations.length ? ': ' + m.violations.join('; ') : ''}`);
   check(m.requests.length === 3 && (m.requests[2]!.messages as Json[]).filter((x) => x.role === 'assistant').every((x, k) => x.reasoning_content === ['R1: look at the app and the KB.', 'R2: malformed call next.'][k]), 'reasoning_content of every earlier turn passed back verbatim (3 requests, 0 rejected)');
@@ -198,7 +198,7 @@ console.log('== provider: sarvam');
 
 console.log('== privacy');
 {
-  const probe = 'grimoire-private-probe@example.org';
+  const probe = 'loid-private-probe@example.org';
   process.env.EVAL_PRIVATE_IDENTIFIERS = probe;
   const m = await mock('deepseek', [
     () => completion('tool_calls', { content: '', reasoning_content: 'register', tool_calls: [call('http_request', { method: 'POST', path: '/api/register', body: JSON.stringify({ email: probe }) })] }, dsUsage(0, 10, 1, 1)),
@@ -292,7 +292,7 @@ const runner = (args: string[]) => spawnSync(TSX_BIN, ['src/run.ts', ...args], {
   const r = runner(['--driver', 'deepseek', '--lab', 'blind-traefik-cve', '--arms', 'A,C']);
   check(r.status !== 0 && /authored by a deepseek model/.test(r.stderr), 'DeepSeek runs on a DeepSeek-authored blind lab are refused');
   const unlabelled = runner(['--driver', 'deepseek', '--lab', 'blind-fastify-cve', '--arms', 'A,C']);
-  check(unlabelled.status !== 0 && /pass --condition/.test(unlabelled.stderr), 'Grimoire on blind-fastify-cve needs a condition label (its playbook is v2 now, not the frozen v1)');
+  check(unlabelled.status !== 0 && /pass --condition/.test(unlabelled.stderr), 'loid on blind-fastify-cve needs a condition label (its playbook is v2 now, not the frozen v1)');
   const ok = runner(['--driver', 'deepseek', '--model', 'deepseek-flash', '--lab', 'blind-fastify-cve', '--arms', 'A,C', '--repeats', '5', '--condition', 'deepseek-playbook-v2']);
   check(ok.status === 0 && /driver deepseek \(deepseek\) · model deepseek-flash/.test(ok.stdout) && /plan: 10 run/.test(ok.stdout) && /Dry run only/.test(ok.stdout), 'blind-fastify-cve (NVIDIA-authored) plans 10 labelled DeepSeek runs; dry run sends nothing');
   const sv = runner(['--driver', 'deepseek', '--provider', 'sarvam', '--lab', 'blind-fastify-cve', '--arms', 'A']);

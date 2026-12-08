@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Grimoire — local read-only stdio MCP server.
+ * loid — local read-only stdio MCP server.
  * Two progressive-disclosure tools over kb-bundle.json. No telemetry, no writes.
  */
 import { z } from 'zod';
@@ -13,7 +13,7 @@ const bundle = loadBundle();
 
 function build(): McpServer {
   const server = new McpServer(
-    { name: 'grimoire', version: '0.1.0' },
+    { name: 'loid', version: '0.1.0' },
     { capabilities: { tools: {} } },
   );
 

@@ -5,7 +5,7 @@ primary_target: "src/App.tsx"
 related_targets: ["src/SurfaceMap.tsx","src/PlaybookView.tsx"]
 ---
 
-# Surface brief: grimoire viewer (Surface Map + playbook view)
+# Surface brief: loid viewer (Surface Map + playbook view)
 
 Mode: Operate. Practitioners mid-engagement in a dim room beside a terminal and proxy; the job is the fast path to the right playbook, then the exact step, payload and stop condition. Must stay legible at 100+ playbooks. Constraints: kb-bundle.json as-is, no requests but /kb-bundle.json (system fonts only), hash routes and shortcuts kept.
 

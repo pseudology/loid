@@ -2,7 +2,7 @@
  * Pure tool logic (no MCP import) so it can be unit-tested and size-measured
  * directly by the dogfood harness. The stdio server is a thin wrapper.
  */
-import { extractSignals, toRawResponse, type ExtractedSignal, type KbBundle, type Playbook, type RawResponse, type Step } from '@grimoire/schema';
+import { extractSignals, toRawResponse, type ExtractedSignal, type KbBundle, type Playbook, type RawResponse, type Step } from '@loid/schema';
 
 export type Confidence = 'high' | 'medium' | 'low';
 export type Format = 'preconditions_only' | 'outline' | 'payloads_only' | 'full';

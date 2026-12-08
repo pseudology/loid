@@ -1,12 +1,12 @@
 /**
  * Engine regression checks (no network, no model): strict schema validation, AND-semantics
  * surface matching, the payloads_only verification contract, and handoff clarity.
- * Run: pnpm --filter @grimoire/mcp selftest (needs a compiled kb-bundle.json: pnpm validate).
+ * Run: pnpm --filter loid-mcp selftest (needs a compiled kb-bundle.json: pnpm validate).
  */
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { PlaybookSchema, SCHEMA_VERSION, checkFingerprints, extractSignals, type FingerprintRule, type KbBundle } from '@grimoire/schema';
+import { PlaybookSchema, SCHEMA_VERSION, checkFingerprints, extractSignals, type FingerprintRule, type KbBundle } from '@loid/schema';
 import { kbGetPlaybook, kbMatchSurface, kbSearch } from './tools.ts';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');

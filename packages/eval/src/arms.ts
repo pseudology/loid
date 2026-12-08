@@ -2,7 +2,7 @@
  * The three arms. They differ ONLY in which knowledge tools are attached:
  *   A  bare      — base toolkit only
  *   B  hacktricks — + @zebbern/hacktricks-mcp (pinned 0.5.8, bundled offline index)
- *   C  grimoire   — + our local stdio MCP server (kb_search / kb_match_surface / kb_get_playbook)
+ *   C  loid   — + our local stdio MCP server (kb_search / kb_match_surface / kb_get_playbook)
  *
  * The API's MCP connector only accepts remote URLs, so the harness is the MCP client:
  * it spawns each stdio server, lists its tools, exposes them as ordinary tools and
@@ -65,7 +65,7 @@ function hacktricksSpec(): McpSpec {
   };
 }
 
-function grimoireSpec(): McpSpec {
+function loidSpec(): McpSpec {
   const mcpDir = join(REPO_ROOT, 'packages', 'mcp');
   return {
     command: join(mcpDir, 'node_modules', '.bin', 'tsx'),
@@ -78,7 +78,7 @@ function grimoireSpec(): McpSpec {
 export const ARMS: Record<ArmId, { label: string; mcp?: () => McpSpec }> = {
   A: { label: 'bare' },
   B: { label: 'hacktricks', mcp: hacktricksSpec },
-  C: { label: 'grimoire', mcp: grimoireSpec },
+  C: { label: 'loid', mcp: loidSpec },
 };
 
 /** Every tool a server offers, ignoring `allow` (the Claude Code driver must deny the rest). */
@@ -90,7 +90,7 @@ export async function listServerTools(spec: McpSpec): Promise<string[]> {
     env: { ...getDefaultEnvironment(), ...spec.env },
     stderr: 'ignore',
   });
-  const client = new Client({ name: 'grimoire-eval', version: '0.1.0' });
+  const client = new Client({ name: 'loid-eval', version: '0.1.0' });
   await client.connect(transport);
   try {
     return (await client.listTools()).tools.map((t) => t.name);
@@ -124,7 +124,7 @@ export async function connectArm(arm: ArmId): Promise<KnowledgeTools> {
     env: { ...getDefaultEnvironment(), ...spec.env },
     stderr: 'ignore',
   });
-  const client = new Client({ name: 'grimoire-eval', version: '0.1.0' });
+  const client = new Client({ name: 'loid-eval', version: '0.1.0' });
   await client.connect(transport);
 
   const listed = (await client.listTools()).tools.filter((t) => !spec.allow || spec.allow.includes(t.name));

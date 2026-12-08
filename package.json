@@ -1,5 +1,5 @@
 {
-  "name": "grimoire",
+  "name": "loid",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -8,10 +8,10 @@
     "node": ">=22"
   },
   "scripts": {
-    "validate": "pnpm --filter @grimoire/schema validate",
+    "validate": "pnpm --filter @loid/schema validate",
     "typecheck": "pnpm -r typecheck",
-    "viewer": "pnpm --filter @grimoire/viewer dev",
-    "build:viewer": "pnpm --filter @grimoire/viewer build",
+    "viewer": "pnpm --filter @loid/viewer dev",
+    "build:viewer": "pnpm --filter @loid/viewer build",
     "verify-labs": "pnpm validate && node labs/reference/verify.mjs"
   }
 }

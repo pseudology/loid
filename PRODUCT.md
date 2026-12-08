@@ -13,7 +13,7 @@ web
   read a playbook's exact, wire-level procedure (payloads, success indicators, branches, stop
   conditions).
 - **Evaluators:** agent builders and security engineers judging the project from its GitHub
-  page and README. They decide whether to plug Grimoire into their own agents.
+  page and README. They decide whether to plug loid into their own agents.
 
 The primary *consumer* of the playbooks is an AI agent, through the MCP server. These
 human-facing surfaces (the viewer, the README) exist so people can inspect, trust and extend
@@ -21,7 +21,7 @@ what the agent is given.
 
 ## Product Purpose
 
-Grimoire is procedural memory for offensive-security agents. A read-only MCP server gives an
+loid is procedural memory for offensive-security agents. A read-only MCP server gives an
 agent verified, step-by-step attack playbooks, which it pulls only when what it has observed
 on a target matches them. Success means an agent solves more, flails less and costs less on
 targets the knowledge base covers, and that humans can audit exactly what the agent was told.
@@ -67,18 +67,19 @@ targets the knowledge base covers, and that humans can audit exactly what the ag
 - **Scale:** 21 playbooks today (14 core, 7 textbook), 9 pillars, 36 signals. Expected to
   grow to 40–100+ playbooks.
 - **Stack:** Vite + React 19 + TypeScript (pnpm monorepo, Node 22+).
-- **Undecided:** whether the npm package name `@grimoire/mcp` is available, and whether a
-  light theme is wanted.
+- **Name:** loid (renamed from Grimoire on 2026-12-08). The npm name `loid-mcp` was free on
+  that date and is not published yet.
+- **Undecided:** whether a light theme is wanted.
 
 ## Brand Commitments
 
-- The name is written lowercase, **grimoire**, in a monospace wordmark. There is no logo.
+- The name is written lowercase, **loid**, in a monospace wordmark. There is no logo.
 - MIT licensed.
 
 ## Evidence on Hand
 
 - **Benchmark:** `packages/eval/RESULTS.md` holds every eval round. The frozen v0.1 summary is
-  in `README.md`: bare 5/25 vs Grimoire 25/25 across three blind labs and two models, with
+  in `README.md`: bare 5/25 vs loid 25/25 across three blind labs and two models, with
   caveats.
 - **Lab provenance:** `packages/eval/labs-blind/*/PROVENANCE.md` and
   `packages/eval/BLIND_LAB_PROTOCOL.md`.

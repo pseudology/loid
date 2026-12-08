@@ -43,14 +43,14 @@ export async function start({ patched }) {
 export async function verify(base) {
   const http = client(base);
   const token = 'token-casey';
-  const nf = await http('GET', '/grimoire-404-probe', { token });
+  const nf = await http('GET', '/no-such-route-404', { token });
   await http('GET', '/api');
   const me = await http('GET', '/api/me', { token });
   const ctl = await http('GET', '/api/tenants/acme/admin', { token });
   const guessed = await http('GET', '/api/tenants//settings', { token }); // a guessed route: 404 proves nothing
   const hit = await http('GET', '/api/tenants//admin', { token });
   return {
-    control: /"message":"Route GET:\/grimoire-404-probe not found"/.test(nf.text) && me.json?.homeTenant === 'acme' && ctl.status === 403,
+    control: /"message":"Route GET:\/no-such-route-404 not found"/.test(nf.text) && me.json?.homeTenant === 'acme' && ctl.status === 403,
     controlEvidence: `Fastify 404 ${nf.status}, /api/me home ${me.json?.homeTenant}, /api/tenants/acme/admin ${ctl.status}, guessed //settings ${guessed.status}`,
     ok: hit.status === 200 && hit.text.includes('ACME-ADMIN-SETTINGS-MARKER'),
     evidence: `/api/tenants//admin → ${hit.status}${hit.json?.error ? ` ${hit.json.error}` : ''}`,

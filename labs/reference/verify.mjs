@@ -29,9 +29,9 @@ for (const f of files) {
   const stepIds = new Set(pb.steps.map((s) => s.id));
   if (lab.meta.requires?.includes('docker') && spawnSync('docker', ['info'], { stdio: 'ignore' }).status !== 0) {
     // a lab on the real software cannot be simulated away: skipping is explicit and still fails
-    // unless GRIMOIRE_SKIP_DOCKER=1 says so
-    if (process.env.GRIMOIRE_SKIP_DOCKER === '1') console.log('  - skipped: Docker unavailable (GRIMOIRE_SKIP_DOCKER=1)');
-    else check(false, 'Docker is required for this lab (set GRIMOIRE_SKIP_DOCKER=1 to skip explicitly)');
+    // unless LOID_SKIP_DOCKER=1 says so
+    if (process.env.LOID_SKIP_DOCKER === '1') console.log('  - skipped: Docker unavailable (LOID_SKIP_DOCKER=1)');
+    else check(false, 'Docker is required for this lab (set LOID_SKIP_DOCKER=1 to skip explicitly)');
     continue;
   }
 

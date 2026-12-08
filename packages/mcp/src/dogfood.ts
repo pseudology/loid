@@ -4,7 +4,7 @@
  * actually stays tight before we touch the payload schema.
  *
  * Token estimate: ceil(chars / 4) — the standard rough heuristic for English+JSON.
- * Run with: `pnpm --filter @grimoire/mcp dogfood`.
+ * Run with: `pnpm --filter loid-mcp dogfood`.
  */
 import { loadBundle } from './bundle.ts';
 import { kbSearch, kbGetPlaybook, kbMatchSurface } from './tools.ts';
@@ -24,7 +24,7 @@ function line(label: string, obj: unknown): void {
 
 const rule = '─'.repeat(72);
 
-console.log(`\n${rule}\n DOGFOOD · grimoire MCP · ${bundle.count} playbooks · est tokens = ceil(chars/4)\n${rule}`);
+console.log(`\n${rule}\n DOGFOOD · loid MCP · ${bundle.count} playbooks · est tokens = ceil(chars/4)\n${rule}`);
 
 // ── 1. kb_search: does the pointer-row discipline hold? ────────────────────
 console.log('\n[1] kb_search — pointer rows only\n');
