@@ -30,7 +30,7 @@ server appends one JSON line per tool call: the query or signals, the fingerprin
 fired, zero-hit and fingerprint-miss flags, and the playbooks returned. A `raw_response` is
 reduced to its status, header names, a few stack-identifying header values and the first 300
 characters of its body; credentials, cookies and other header values are never written.
-Unset (the default), the server writes nothing. Not in 0.1.0 on npm yet.
+Unset (the default), the server writes nothing. Since 0.1.1.
 
 ## Optional hook for harness authors
 

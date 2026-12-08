@@ -31,7 +31,7 @@ const INSTRUCTIONS =
 
 function build(): McpServer {
   const server = new McpServer(
-    { name: 'loid', version: '0.1.0' },
+    { name: 'loid', version: '0.1.1' },
     { capabilities: { tools: {} }, instructions: INSTRUCTIONS },
   );
 

@@ -68,7 +68,7 @@ targets the knowledge base covers, and that humans can audit exactly what the ag
   grow to 40–100+ playbooks.
 - **Stack:** Vite + React 19 + TypeScript (pnpm monorepo, Node 22+).
 - **Name:** loid (renamed from Grimoire on 2026-12-08). Published to npm as `loid-mcp`
-  (0.1.0, 2026-12-08); the repo is github.com/pseudology/loid, public.
+  (0.1.0 and 0.1.1, 2026-12-08); the repo is github.com/pseudology/loid, public.
 - **Undecided:** whether a light theme is wanted.
 
 ## Brand Commitments

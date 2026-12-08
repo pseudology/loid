@@ -1,6 +1,6 @@
 {
   "name": "loid-mcp",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "loid: agent-native offensive-security playbooks over a local, read-only stdio MCP server (no telemetry).",
   "license": "MIT",
   "repository": {
