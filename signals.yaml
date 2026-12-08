@@ -108,7 +108,8 @@ signals:
   web.response.fingerprint.spring_boot: Responses identify Spring Boot (Whitelabel error page or its default JSON error body).
   web.response.fingerprint.aspnet: Responses identify ASP.NET (X-Powered-By or X-AspNet-Version).
   web.response.fingerprint.php: Responses identify PHP (X-Powered-By PHP/x).
-  web.response.fingerprint.nextjs: Responses identify Next.js (X-Powered-By Next.js).
+  web.response.fingerprint.nextjs: Responses identify Next.js (X-Powered-By Next.js, or /_next/static/ assets in pages).
+  web.response.fingerprint.nuxt: Responses identify Nuxt (/_nuxt/ assets or the __NUXT_DATA__ payload in pages).
   web.response.fingerprint.fastify: Responses identify Fastify (e.g. a JSON 404 {"message":"Route GET:/x not found","error":"Not Found","statusCode":404}).
 
   # ---- web.proxy / web.cache -------------------------------------------

@@ -87,6 +87,18 @@ rules:
       headers: { x-powered-by: '^Next\.js' }
     emits: [web.response.fingerprint.nextjs]
     confidence: high
+  - id: nextjs-static-assets
+    description: Next.js asset paths in an HTML page (/_next/static/); works when X-Powered-By is disabled.
+    match:
+      body: '/_next/static/'
+    emits: [web.response.fingerprint.nextjs]
+    confidence: high
+  - id: nuxt-assets
+    description: Nuxt asset paths (/_nuxt/) or its payload script (__NUXT_DATA__ / window.__NUXT__) in an HTML page.
+    match:
+      body: '(/_nuxt/|id="__NUXT_DATA__"|window\.__NUXT__)'
+    emits: [web.response.fingerprint.nuxt]
+    confidence: high
 
   # ---- proxies and caches ---------------------------------------------------
   - id: nginx-server-header
