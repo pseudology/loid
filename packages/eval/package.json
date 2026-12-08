@@ -8,6 +8,7 @@
     "typecheck": "tsc --noEmit",
     "selftest": "tsx src/selftest.ts",
     "selftest:deepseek": "tsx src/selftest-deepseek.ts",
+    "scoring-test": "tsx src/scoring-test.ts",
     "eval": "tsx src/run.ts"
   },
   "dependencies": {
