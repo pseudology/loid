@@ -85,26 +85,28 @@ Sarvam, and its costs are in ₹ excluding GST. Fisher exact, one-sided: p ≈ 0
 
 ## Quickstart
 
-**Requirements:** Node 22+ and pnpm. The npm package `loid-mcp` is not published yet,
-so run it from source:
+**Requirements:** Node 22+.
+
+**Add it to Claude Code:**
+
+```bash
+claude mcp add loid -- npx -y loid-mcp
+```
+
+**Or to any MCP client:**
+
+```json
+{ "mcpServers": { "loid": { "command": "npx", "args": ["-y", "loid-mcp"] } } }
+```
+
+**From source** (to edit playbooks, run the labs or the evals; needs pnpm):
 
 ```bash
 git clone https://github.com/pseudology/loid.git && cd loid
 pnpm install
 pnpm --filter loid-mcp build     # validates the playbooks, then bundles packages/mcp/dist/
 pnpm --filter loid-mcp smoke     # MCP handshake + one call per tool against dist/
-```
-
-**Add it to Claude Code** (use the absolute path to your clone):
-
-```bash
-claude mcp add loid -- node /path/to/loid/packages/mcp/dist/server.js
-```
-
-**Or to any MCP client:**
-
-```json
-{ "mcpServers": { "loid": { "command": "node", "args": ["/path/to/loid/packages/mcp/dist/server.js"] } } }
+claude mcp add loid -- node "$PWD/packages/mcp/dist/server.js"
 ```
 
 To serve your own playbooks, set `LOID_BUNDLE=/path/to/kb-bundle.json` in the server's
@@ -306,4 +308,3 @@ Signals are hierarchical **observable surface facts** (`auth.jwt.header.kid`,
 - **An access-control hub playbook.** For "refused with 401/403": triage what refused the
   request and which stack answered, then hand off to the matching variant.
 - **A provenance tier for techniques that can't be reproduced in a local lab.**
-- **Publish `loid-mcp` to npm.**
